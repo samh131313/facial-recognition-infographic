@@ -42,7 +42,7 @@ dest = os.path.join(SITE, 'buildfight')
 if os.path.abspath(dest) != SRC:
     os.makedirs(os.path.join(dest, 'static'), exist_ok=True)
     shutil.copy2(os.path.join(SRC, 'bf_server.py'), os.path.join(dest, 'bf_server.py'))
-    for name in ('index.html', 'bf_game.js', 'three.min.js'):
+    for name in ('index.html', 'bf_game.js', 'bf_core.js', 'bf_art.js', 'three.min.js'):
         shutil.copy2(os.path.join(SRC, 'static', name), os.path.join(dest, 'static', name))
 print('game files copied to', dest)
 

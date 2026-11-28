@@ -19,7 +19,7 @@ import secrets
 import time
 from collections import deque
 
-VERSION = 1
+VERSION = 2
 CELL = 4.0                 # build grid size (metres)
 GRID = 12                  # arena spans cells -GRID..GRID-1 -> x,z in [-48, 48]
 ARENA = CELL * GRID
@@ -39,16 +39,13 @@ WEAPONS = {
             pellets=[(0, 0), (3, 0), (-3, 0), (0, 3), (0, -3), (2.2, 2.2), (-2.2, 2.2), (2.2, -2.2), (-2.2, -2.2)]),
 }
 BUILD_HP = {'w': 150, 'f': 140, 'r': 140, 'c': 140}
-EDITS = {'w': 4, 'f': 3, 'r': 4, 'c': 3}   # number of variants (ramp variants = direction)
+# Edits: wall = 9-bit mask of removed tiles (3x3 grid, bit = row*3+col, row 0 at the bottom),
+# floor = 4-bit mask (2x2, bit = row*2+col), ramp = direction 0..3, cone = 0 pyramid / 1 ridge-z / 2 ridge-x.
+EDIT_MAX = {'w': 510, 'f': 14, 'r': 3, 'c': 2}
 
 # --- build geometry (identical to bf_game.js) ------------------------------------------
-WALL_RECTS = {0: [(0, 4, 0, 4)],
-              1: [(0, 1.3, 0, 4), (2.7, 4, 0, 4), (1.3, 2.7, 2.6, 4)],       # door
-              2: [(0, 1.2, 0, 4), (2.8, 4, 0, 4), (1.2, 2.8, 0, 1.4), (1.2, 2.8, 2.8, 4)],  # window
-              3: [(0, 4, 0, 2)]}                                                # half wall
-FLOOR_RECTS = {0: [(0, 4, 0, 4)], 1: [(0, 4, 0, 2), (0, 2, 2, 4)], 2: [(0, 4, 0, 2)]}
 PROPS = [(-7.5, 0, -9, -5, 2.5, -6.5), (5, 0, 6.5, 7.5, 2.5, 9), (-1.5, 0, -1.5, 1.5, 1.6, 1.5),
-         (-20, 0, 8, -17, 3, 11), (17, 0, -11, 20, 3, -8)]   # crates (identical to bf_game.js)
+         (-20, 0, 8, -17, 3, 11), (17, 0, -11, 20, 3, -8)]   # crates (identical to bf_core.js)
 HALF = 0.1     # half thickness of walls/floors
 SHELL = 0.3    # solid thickness under ramp/cone surfaces
 
@@ -57,19 +54,35 @@ def piece_key(k, i, l, j, o=0):
     return '%s:%d:%d:%d:%d' % (k, i, l, j, o) if k == 'w' else '%s:%d:%d:%d' % (k, i, l, j)
 
 
+def mask_rects(mask, cols, rows, size):
+    """Remaining tiles of an edit mask as merged row strips (u0, u1, v0, v1)."""
+    out, t = [], size / cols
+    for r in range(rows):
+        c = 0
+        while c < cols:
+            if mask >> (r * cols + c) & 1:
+                c += 1
+                continue
+            c0 = c
+            while c < cols and not (mask >> (r * cols + c) & 1):
+                c += 1
+            out.append((c0 * t, c * t, r * (size / rows), (r + 1) * (size / rows)))
+    return out
+
+
 def piece_boxes(p):
     """Axis-aligned boxes (x0,y0,z0,x1,y1,z1) for walls and floors."""
     k, i, l, j, o, v = p['k'], p['i'], p['l'], p['j'], p['o'], p['v']
     out = []
     if k == 'w':
-        for u0, u1, v0, v1 in WALL_RECTS[v]:
+        for u0, u1, v0, v1 in mask_rects(v, 3, 3, CELL):
             y0, y1 = l * CELL + v0, l * CELL + v1
             if o == 0:
                 out.append((i * CELL + u0, y0, j * CELL - HALF, i * CELL + u1, y1, j * CELL + HALF))
             else:
                 out.append((i * CELL - HALF, y0, j * CELL + u0, i * CELL + HALF, y1, j * CELL + u1))
     elif k == 'f':
-        for a0, a1, b0, b1 in FLOOR_RECTS[v]:
+        for a0, a1, b0, b1 in mask_rects(v, 2, 2, CELL):
             out.append((i * CELL + a0, l * CELL - HALF, j * CELL + b0, i * CELL + a1, l * CELL + HALF, j * CELL + b1))
     return out
 
@@ -186,6 +199,7 @@ class Player:
         self.pos = [x, y, z]
         self.yaw, self.pitch = yaw, 0.0
         self.weapon = 0
+        self.flags = 0
         self.hp, self.shield = 100, 100
         self.alive = True
         self.ammo = {w: WEAPONS[w]['mag'] for w in WEAPONS}
@@ -268,7 +282,7 @@ class Room:
                 continue
             pl.append([p.slot, round(p.pos[0], 2), round(p.pos[1], 2), round(p.pos[2], 2), round(p.yaw, 3),
                        round(p.pitch, 3), p.weapon, p.hp, p.shield, 1 if p.alive else 0, 1 if p.conn else 0,
-                       p.ammo[0], p.ammo[1]])
+                       p.ammo[0], p.ammo[1], p.flags])
         return {'t': 's', 'tm': self.ms(), 'pl': pl}
 
 
@@ -456,6 +470,8 @@ def handle_input(room, p, msg):
     w = msg.get('w')
     if _int(w, 0, 6):
         p.weapon = w
+    if _int(msg.get('a'), 0, 255):
+        p.flags = msg['a']
     p.yaw, p.pitch = float(msg['yw']) % (2 * math.pi), float(msg['pt'])
     now = _now()
     dt = now - p.last_move
@@ -609,9 +625,10 @@ def handle_build(room, p, msg):
 def handle_edit(room, p, msg):
     key, v = msg.get('k'), msg.get('v')
     piece = room.builds.get(key) if isinstance(key, str) else None
-    if piece is None or piece['owner'] != p.slot or not p.alive or not _reach_ok(p, piece):
+    if piece is None:
         return
-    if not _int(v, 0, EDITS[piece['k']] - 1):
+    if piece['owner'] != p.slot or not p.alive or not _reach_ok(p, piece) or not _int(v, 0, EDIT_MAX[piece['k']]):
+        p.conn.emit({'t': 'be', 'k': key, 'v': piece['v'], 'o': piece['o']})   # undo the client's guess
         return
     if piece['k'] == 'r':
         piece['o'] = v
@@ -672,6 +689,8 @@ async def socket(scope, receive, send):
                 if conn.room is None:
                     conn.close(1000, str(e))
     except Exception:
+        import traceback
+        traceback.print_exc()
         conn.close(1011, 'Server error.')
     finally:
         p = conn.player
@@ -691,7 +710,8 @@ def health():
 
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
-STATIC_FILES = {'bf_game.js': 'application/javascript', 'three.min.js': 'application/javascript'}
+STATIC_FILES = {'bf_game.js': 'application/javascript', 'bf_core.js': 'application/javascript',
+                'bf_art.js': 'application/javascript', 'three.min.js': 'application/javascript'}
 
 
 def register(app):
