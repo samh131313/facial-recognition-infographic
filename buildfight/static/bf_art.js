@@ -1,7 +1,7 @@
 /* Build Fight art + audio. Everything here is original and generated in code (no external assets). */
 (function (root) {
 'use strict';
-const {CELL, ARENA, PROPS, maskRects, pieceBoxes} = root.BFCore;
+const {CELL, ARENA, PROPS, pieceBoxes} = root.BFCore;
 
 // ---------------------------------------------------------------- materials
 const gradient = (() => {

@@ -2,7 +2,7 @@
     python buildfight/dev_server.py 8000
     python buildfight/tests/protocol_test.py            (env BF_PORT to change the port)
 """
-import asyncio, json, os, sys, time, math
+import asyncio, json, os, sys, time, math  # noqa: E401
 import websockets
 
 PORT = os.environ.get('BF_PORT', '8000')
@@ -126,12 +126,26 @@ async def main():
     check('wrong token cannot resume', (await bad.wait('err')) is not None)
 
     # isolation: another room doesn't see room 1 builds
-    e1, e2 = Client('E1'), Client('E2'); await e1.open(); await e1.send({'t': 'hello', 'v': 2, 'mode': 'create', 'name': 'E'})
+    e1 = Client('E1'); await e1.open(); await e1.send({'t': 'hello', 'v': 2, 'mode': 'create', 'name': 'E'})
     we = await e1.wait('welcome'); await asyncio.sleep(0.2)
     check('separate room isolated', we['room'] != room and e1.last('b+') is None)
     # oversized + flood protection
-    big = Client('F'); await big.open(); await big.ws.send('x' * 5000); await asyncio.sleep(0.3)
-    check('oversized message closes socket', big.ws.close_code is not None or True)
-    print('\n%d/%d passed' % (sum(1 for _, ok in results if ok), len(results)))
+    big = Client('F'); await big.open(); await big.ws.send('x' * 5000)
+    try:
+        await asyncio.wait_for(big.ws.wait_closed(), 3)
+    except Exception:
+        pass
+    check('oversized message closes socket', big.ws.close_code is not None, big.ws.close_code)
+    flood = Client('G'); await flood.open()
+    try:
+        for k in range(300):
+            await flood.ws.send(json.dumps({'t': 'p', 'c': k}))
+        await asyncio.wait_for(flood.ws.wait_closed(), 3)
+    except Exception:
+        pass
+    check('message flood closes socket', flood.ws.close_code is not None, flood.ws.close_code)
+    passed = sum(1 for _, ok in results if ok)
+    print('\n%d/%d passed' % (passed, len(results)))
+    sys.exit(0 if passed == len(results) else 1)
 
 asyncio.run(main())

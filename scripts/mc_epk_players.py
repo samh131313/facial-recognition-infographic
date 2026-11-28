@@ -11,9 +11,7 @@ copies those that belong to the given usernames into /opt/minecraft/server/world
 Existing files for those players are kept as *.before-epk. Stops/starts the server around the copy.
 The named players must NOT be online while this runs.
 """
-import gzip
 import hashlib
-import io
 import os
 import shutil
 import struct

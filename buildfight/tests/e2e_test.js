@@ -6,7 +6,6 @@ const { chromium } = require('playwright');
 const B = 'http://127.0.0.1:' + (process.env.BF_PORT || '8000'), D = process.argv[2] || require('path').join(__dirname, 'shots');
 require('fs').mkdirSync(D, { recursive: true });
 const res = []; const check = (n, ok, info) => { res.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + n + (info !== undefined ? ' -- ' + JSON.stringify(info) : '')); };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const mk = async () => {
@@ -73,7 +72,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.evaluate((r) => { __bf.G.pos = [r[0] * 4 + 2, 0, r[2] * 4 - 3]; __bf.G.yaw = 0; __bf.aimAt([r[0] * 4 + 2, r[1] * 4 + 1.0, r[2] * 4 + 2]); }, rp);
   const re = await p.evaluate(() => { const ok = __bf.editStart(); __bf.editToggle(2); __bf.editToggle(3); __bf.editConfirm(); return [ok, [...__bf.G.builds.values()].find((b) => b.k === 'r').o]; });
   check('ramp edit changes its direction', re[0] && re[1] === 0, { re, before: rp[3] });
-  await p.evaluate((r) => { const x = [...__bf.G.builds.values()].find((b) => b.k === 'r'); __bf.G.builds.get(x.key); }, rp);
   await p.waitForTimeout(200); await p.screenshot({ path: D + '/bf-practice-builds.png' });
   // walk up the ramp: ramp is at the cell ahead rising +x; walk forward
   await p.evaluate(() => { for (const b of [...__bf.G.builds.values()]) if (b.k !== 'r') __bf.G.builds.delete(b.key); const r = [...__bf.G.builds.values()].find((b) => b.k === 'r'); const st = [[2, -0.5], [-0.5, 2], [2, 4.5], [4.5, 2]][r.o]; __bf.G.pos = [r.i * 4 + st[0], 0, r.j * 4 + st[1]]; __bf.G.yaw = [0, Math.PI / 2, Math.PI, -Math.PI / 2][r.o]; __bf.G.pitch = 0; });
@@ -119,8 +117,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await Bp.waitForFunction(() => __bf.G.builds.size >= 2, null, { timeout: 4000 }).catch(() => {});
   const bSees = await Bp.evaluate(() => [...__bf.G.builds.values()].map((x) => x.k + ':' + x.owner));
   check('builds sync to opponent', bSees.length >= 2, bSees);
-  const pendingA = await A.evaluate(() => [...__bf.G.builds.values()].filter((x) => x.pending).length);
-  await A.waitForTimeout(400);
+  await A.waitForFunction(() => [...__bf.G.builds.values()].every((x) => !x.pending), null, { timeout: 4000 }).then(() => check('server confirms own builds', true)).catch(() => check('server confirms own builds', false));
   // A edits its wall -> B sees variant change
   await A.evaluate(() => { __bf.G.pitch = 0; __bf.G.yaw = Math.PI / 2; __bf.editStart(); __bf.editToggle(1); __bf.editToggle(4); __bf.editConfirm(); });
   await Bp.waitForFunction(() => [...__bf.G.builds.values()].some((x) => x.k === 'w' && x.v === 18), null, { timeout: 4000 }).then(() => check('edit syncs to opponent', true)).catch(() => check('edit syncs to opponent', false));

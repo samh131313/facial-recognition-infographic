@@ -12,6 +12,10 @@ OLD = "['/gpt','/pages','/minecraft','/shooter-test/']"
 NEW = "['/gpt','/pages','/minecraft','/minecraft-1.12','/multiplayer-test','/shooter-test/']"
 
 s = open(APP, encoding='utf-8').read()
+# Later scripts insert more apps into this list (e.g. '/smp-stats'), so look for our two entries
+# side by side rather than for the whole list.
+if any(x in s for x in ("'/minecraft-1.12','/multiplayer-test'", "\\'/minecraft-1.12\\',\\'/multiplayer-test\\'")):
+    print('already up to date'); sys.exit(0)
 done = False
 for old, new in ((OLD, NEW), (OLD.replace("'", "\\'"), NEW.replace("'", "\\'"))):
     if new in s:

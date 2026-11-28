@@ -1,4 +1,53 @@
-# Liquidity → Appliku (Hetzner server)
+# Liquidity
+
+Liquidity is a private website: chat, apps, Eaglercraft (browser Minecraft), a 24/7 Minecraft SMP and
+the Build Fight game. This repository holds everything **except** the website's main code, which
+lives on the server.
+
+> **Agents and new maintainers:** read [`AGENTS.md`](AGENTS.md) before changing anything. Several
+> paths in this repo are used directly by the live site and server.
+
+## How production works
+
+**Server:** one Hetzner VPS. It runs three separate things:
+
+| Part | Where it lives on the server | Built or updated from this repo by |
+|---|---|---|
+| **Website.** Flask app `flask_app.py` (about 900 KB) under uvicorn, behind a site password. Chat, apps, Minecraft pages, Eaglercraft relay (`/eagler-relay`), multiplayer tests, Build Fight. | Docker container `liquidity_web`, managed by **Appliku**. Code and data are on the persistent volume `/data` (`/data/mysite/flask_app.py`, `/data/chat.db`, ...). | **Container:** Appliku builds this repo's `Dockerfile` (with `appliku/`, `app/`, `requirements.txt`). **Website features:** the patch scripts in `scripts/`, run inside the container. |
+| **Minecraft SMP.** Paper 1.12.2 + EaglerXServer, reached in-game at `wss://<site>/mc`. | On the host at `/opt/minecraft/server` (systemd service `minecraft`). Browsers reach it through Appliku's nginx at `/mc`. | `scripts/mc_*.sh` (run on the host as root) |
+| **Helpers.** TURN server for voice and shared worlds, WireGuard VPN, SMP stats timer. | On the host. | `scripts/turn_setup.sh`, `wireguard_setup.sh`, `mc_features_setup.sh` |
+
+Other things to know:
+- **Why `flask_app.py` isn't in git:** the repo is **public** and the app was imported from PythonAnywhere. Website features were added with small, re-runnable patch scripts. Each one finds an exact piece of text in `flask_app.py`, edits it, checks that the result compiles, and keeps a backup as `flask_app.py.bak-<name>`. See [`scripts/README.md`](scripts/README.md) for the catalog and the order they were applied.
+- **Secrets** (API keys, the site password, the push key) live only on the server: in `secret.py` on the volume, and as `LIQ_SECRET_*` variables in Appliku. Never commit them.
+- **Backup addresses:** `mirror/` (Cloud Run) and `azure-mirror/` (Azure) are tiny forwarders to the main site. They store nothing.
+
+## Repository map
+
+| Path | What it is | Changing it affects |
+|---|---|---|
+| `Dockerfile`, `requirements.txt`, `appliku/` | The website container: Python 3.12, uvicorn start-up, first-run import, secrets file build, HTTPS wrapper | **Production, on the next Appliku deploy** |
+| `app/` | Empty on purpose. It would hold `flask_app.py` only if the repo were private. | Production (copied over the volume on deploy) |
+| `scripts/` | Patch scripts for the website, plus Minecraft and server setup scripts. See [`scripts/README.md`](scripts/README.md). | Nothing until someone runs them. **Some are downloaded by URL from this branch, so don't rename or move them.** |
+| `buildfight/` | The Build Fight game: server module, client, tests, dev server. See [`buildfight/README.md`](buildfight/README.md). | Nothing until `scripts/buildfight_install.py` is run on the server |
+| `minecraft-packs/` | X-ray resource packs (zips are prebuilt) and the scripts that build them | Nothing until copied to the site |
+| `mirror/`, `azure-mirror/` | Backup-address forwarders | Only those mirrors, when redeployed |
+
+**The branch name `claude/pythonanywhwre-chromebook-migration-yo2dk7` is load-bearing.**
+`scripts/mc_features_setup.sh` and the guides below download files from it by URL.
+
+## Testing
+
+- **Build Fight:** `python buildfight/dev_server.py`, then the three suites in `buildfight/tests/`. See `buildfight/AGENTS.md`.
+- **Scripts:** at least `python -m py_compile` and `bash -n` before committing. Patch scripts can be tried on a *copy* of `flask_app.py`: they take the site folder as an argument, e.g. `python scripts/x.py /path/to/copy`.
+- **Website:** it can only be exercised with a copy of `flask_app.py` from the server, which this repo doesn't contain.
+
+---
+
+# Rebuilding from scratch: the original migration guide
+
+These are the steps that first moved Liquidity from PythonAnywhere to Appliku on Hetzner. You only need
+them to rebuild the server. The live server today is a Hetzner CX23 in Helsinki at `liquidity.applikuapp.com`.
 
 This moves the Liquidity chat (Flask + Eaglercraft relay WebSockets) from
 `gerbilzillo.pythonanywhere.com` to **`yourname.applikuapp.com`**, which opens on the Chromebook.
@@ -121,7 +170,11 @@ Right now the code comes from the PythonAnywhere export (stored on the volume). 
 GitHub, make this repo **private**, then put `flask_app.py` and `gpt_router.py` in `app/` and push.
 Every deploy copies them over the volume's copy.
 
-## Files
+> **Warning:** never do this while the repo is public. Also, start from the *current* server copy
+> (`/data/mysite/flask_app.py`), because it includes every patch from `scripts/`. An older copy
+> would silently undo them on the next deploy.
+
+## Files (migration kit)
 
 - `Dockerfile`: Python 3.12 plus your requirements
 - `appliku/start.sh`: runs `prepare.py`, then uvicorn on port 8000

@@ -36,7 +36,7 @@ You cannot run or see the real site. Use `dev_server.py`, which imitates it (see
 | `static/index.html` | Page, CSS, HUD and menus. Scripts load in this order: `three.min.js`, `bf_core.js`, `bf_art.js`, `bf_game.js`. |
 | `static/three.min.js` | Three.js **r159**, UMD build, bundled. |
 | `dev_server.py` | Runs the game alone at http://127.0.0.1:8000/buildfight/. |
-| `tests/` | `protocol_test.py` (29 server checks), `e2e_test.js` (31 browser checks, including a two-browser online match), `settings_test.js` (17 checks). |
+| `tests/` | `protocol_test.py` (server and protocol), `e2e_test.js` (practice and a two-browser online match), `settings_test.js` (settings, keybinds, input edge cases). Each prints `N/N passed` and exits non-zero on any failure. |
 | `../scripts/buildfight_install.py` | The installer the owner runs on the server. |
 
 ## Hard rules
@@ -109,9 +109,9 @@ pip install flask uvicorn asgiref websockets
 npm install playwright && npx playwright install chromium
 
 python buildfight/dev_server.py 8000 &           # leave running
-python buildfight/tests/protocol_test.py          # expect 29/29 passed
-node buildfight/tests/settings_test.js            # expect 17/17 passed
-node buildfight/tests/e2e_test.js                 # expect 31/31 passed (slow under software rendering)
+python buildfight/tests/protocol_test.py          # every check must pass
+node buildfight/tests/settings_test.js
+node buildfight/tests/e2e_test.js                 # slow under software rendering (a few minutes)
 ```
 
 - Screenshots go to `buildfight/tests/shots/`, which is gitignored. Look at them after visual changes.

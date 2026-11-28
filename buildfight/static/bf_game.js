@@ -43,7 +43,7 @@ document.addEventListener('keydown', () => Audio.init(), {once: true});
 // ================================================================ state
 const G = {
   mode: 'menu', mySlot: 0, pos: [-14, 0, 2], vel: [0, 0, 0], yaw: Math.PI / 2, pitch: 0, onGround: true, support: null,
-  hp: 100, shield: 100, alive: true, weapon: 0, buildKind: null, ammo: [30, 5], reloadUntil: [0, 0], reloadStart: 0, lastFire: [-9, -9],
+  hp: 100, shield: 100, alive: true, weapon: 0, buildKind: null, ammo: [30, 5], reloadUntil: [0, 0], lastFire: [-9, -9],
   builds: new Map(), zoom: false, frozen: false, spread: 0.012, kick: 0, edit: null, endShown: false, phaseInfo: null, sprinting: false,
 };
 const meshes = new Map(), growing = [];
@@ -456,7 +456,7 @@ function enterEdit() {
   for (const q of G.builds.values()) {
     if (q.k !== 'r' && q.k !== 'c') continue;
     const t = rayBox(o, f, [q.i * CELL, q.l * CELL - 0.3, q.j * CELL, q.i * CELL + CELL, q.l * CELL + CELL, q.j * CELL + CELL], 14);
-    if (t !== null && (t < best || (p && p.k !== 'r' && p.k !== 'c' && t < best + 0.01))) { best = t; p = q; }
+    if (t !== null && t < best) { best = t; p = q; }
   }
   if (!p) { flashMsg('Aim at one of your builds to edit it'); return; }
   if (p.owner !== G.mySlot) { flashMsg('You can only edit your own builds'); return; }
@@ -578,10 +578,12 @@ function addTracer(a, b, color) {
 function startReload(w) {
   const now = performance.now() / 1000;
   if (G.reloadUntil[w] || G.ammo[w] >= WEAPONS[w].mag || G.buildKind || G.edit || !G.alive) return;
-  G.reloadUntil[w] = now + WEAPONS[w].reload; G.reloadStart = now;
+  G.reloadUntil[w] = now + WEAPONS[w].reload;
   Audio.play('reload', 0.6);
   if (G.mode === 'online') net.send({t: 'rl', w});
 }
+// 0..1 progress of the reload in progress for weapon w (each weapon reloads independently)
+function reloadFrac(w, t) { return Math.max(0, Math.min(1, 1 - (G.reloadUntil[w] - t) / WEAPONS[w].reload)); }
 function muzzleWorld(rig, w) { const v = new THREE.Vector3(); (w ? rig.pump : rig.rifle).userData.muzzle.getWorldPosition(v); return [v.x, v.y, v.z]; }
 function showFlash(pos, big) {
   myFlash.position.set(...pos); myFlash.visible = true; myFlash.scale.setScalar(big ? 1.1 : 0.7); myFlash.material.rotation = Math.random() * 6;
@@ -650,7 +652,6 @@ function hitConfirm(dmg, head, at, shieldHit) {
   const h = $('hitmark'); h.classList.toggle('head', !!head); pulse(h, 'on');
   Audio.play(head ? 'head' : shieldHit ? 'shield' : 'hit', 0.7);
   if (at) damageNumber([at[0], at[1] + 1.5, at[2]], dmg, head ? 'head' : shieldHit ? 'shield' : '');
-  G.hits = (G.hits || 0) + 1;
 }
 function hurt() { pulse($('hurt'), 'on'); Audio.play('hurt', 0.5); }
 
@@ -940,7 +941,7 @@ function updateHud(now) {
   $('ammoNow').classList.toggle('empty', !building && G.ammo[w] <= Math.ceil(WEAPONS[w].mag / 5));
   $('itemName').textContent = G.edit ? 'EDITING' : G.buildKind ? {w: 'WALL', f: 'FLOOR', r: 'RAMP', c: 'CONE'}[G.buildKind] : WEAPONS[w].name.toUpperCase();
   const rb = $('reloadBar');
-  if (rl && !building) { rb.classList.remove('hidden'); rb.firstElementChild.style.width = Math.min(100, (now / 1000 - G.reloadStart) / WEAPONS[w].reload * 100) + '%'; } else rb.classList.add('hidden');
+  if (rl && !building) { rb.classList.remove('hidden'); rb.firstElementChild.style.width = Math.min(100, reloadFrac(w, now / 1000) * 100) + '%'; } else rb.classList.add('hidden');
   const ch = $('cross');
   ch.className = building ? 'dot' : w === 1 ? 'ring' : 'lines';
   const gap = 5 + G.spread * 380 + (Math.hypot(G.vel[0], G.vel[2]) > 1 ? 5 : 0) + (G.onGround ? 0 : 8);
@@ -969,7 +970,7 @@ function enterGame(mode) {
 function resetLocal(slot) {
   cancelInput();
   G.mySlot = slot; G.pos = slot ? [14, 0, 2] : [-14, 0, 2]; G.vel = [0, 0, 0]; G.yaw = slot ? -Math.PI / 2 : Math.PI / 2; G.pitch = 0;
-  G.hp = 100; G.shield = 100; G.alive = true; G.ammo = [30, 5]; G.reloadUntil = [0, 0]; G.buildKind = null; G.weapon = 0; G.frozen = false; G.deaths = 0; G.hits = 0;
+  G.hp = 100; G.shield = 100; G.alive = true; G.ammo = [30, 5]; G.reloadUntil = [0, 0]; G.buildKind = null; G.weapon = 0; G.frozen = false; G.deaths = 0;
   exitEdit(); clearBuilds(); oppBuf = []; oppState = null; lastPhase = null; G.phaseInfo = null;
   if (opp) { scene.remove(opp.root); opp = null; }
   if (bot) { scene.remove(bot.rig.root); bot = null; }
@@ -1026,7 +1027,7 @@ function tick(now, dt) {
   me.root.position.set(...G.pos); me.root.rotation.y = G.yaw;
   const sp = Math.hypot(G.vel[0], G.vel[2]);
   A.animate(me, {speed: G.onGround ? sp : 0, air: !G.onGround, vy: G.vel[1], mode: G.edit ? 'edit' : G.buildKind ? 'build' : G.weapon ? 'pump' : 'rifle', zoom: G.zoom, sprint: G.sprinting,
-    reload: G.reloadUntil[G.weapon] ? Math.min(1, (t - G.reloadStart) / WEAPONS[G.weapon].reload) : -1, pitch: G.pitch, fired: me.fired}, dt);
+    reload: G.reloadUntil[G.weapon] ? reloadFrac(G.weapon, t) : -1, pitch: G.pitch, fired: me.fired}, dt);
   me.fired = false;
   if (G.onGround && sp > 1.5) { const s = Math.sin(me.phase); if (s * stepPhase < 0) Audio.play('step', 0.15); stepPhase = s; }
   updateHud(now);
