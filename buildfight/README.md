@@ -26,3 +26,7 @@ Edit values:
 Install and update with `scripts/buildfight_install.py` (see that file).
 
 Development: `python buildfight/dev_server.py` runs the game alone; tests live in `tests/`. Coding agents: see `AGENTS.md`.
+
+Controls: build keys select a piece and keep it selected, including repeated presses or the alternate mouse bind. Select a weapon to leave building or editing. Losing focus or pausing releases movement, shooting, and tile dragging without confirming the edit.
+
+Browser tests select the existing low graphics preset for software rendering. The rebound movement check waits up to five seconds for actual movement rather than assuming a fixed frame rate.

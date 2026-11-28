@@ -149,8 +149,8 @@ function press(code) {
   return acts.length > 0;
 }
 function release(code) {
-  const acts = codeActions(code); pressed.delete(code);
-  if (G.edit && S.editRelease && acts.includes('edit') && !held('edit')) confirmEdit();
+  const acts = codeActions(code), wasPressed = pressed.delete(code);
+  if (wasPressed && overlaysClosed() && G.edit && S.editRelease && acts.includes('edit') && !held('edit')) confirmEdit();
   if (G.edit && acts.includes('fire')) G.edit.painting = null;
 }
 function trigger(a) {
@@ -183,9 +183,13 @@ document.addEventListener('keydown', (e) => {
   if (press(e.code)) e.preventDefault();
 });
 document.addEventListener('keyup', (e) => release(e.code));
-window.addEventListener('blur', () => { pressed.clear(); });
+function cancelInput() {
+  pressed.clear(); wantFire = false;
+  if (G.edit) G.edit.painting = null;
+}
+window.addEventListener('blur', cancelInput);
 function selectWeapon(w) { G.weapon = w; G.buildKind = null; updateSlots(); }
-function selectBuild(k) { G.buildKind = G.buildKind === k ? null : k; updateSlots(); }
+function selectBuild(k) { G.buildKind = k; updateSlots(); }
 
 // settings screen
 function startCapture(a, slot, btn) {
@@ -963,6 +967,7 @@ function enterGame(mode) {
   lockMouse();
 }
 function resetLocal(slot) {
+  cancelInput();
   G.mySlot = slot; G.pos = slot ? [14, 0, 2] : [-14, 0, 2]; G.vel = [0, 0, 0]; G.yaw = slot ? -Math.PI / 2 : Math.PI / 2; G.pitch = 0;
   G.hp = 100; G.shield = 100; G.alive = true; G.ammo = [30, 5]; G.reloadUntil = [0, 0]; G.buildKind = null; G.weapon = 0; G.frozen = false; G.deaths = 0; G.hits = 0;
   exitEdit(); clearBuilds(); oppBuf = []; oppState = null; lastPhase = null; G.phaseInfo = null;
@@ -976,7 +981,7 @@ function leaveToMenu() {
   if (locked()) document.exitPointerLock();
   history.replaceState(null, '', location.pathname + (qp.get('embed') ? '?embed=1' : ''));
 }
-function showPause() { if (G.mode === 'menu') return; $('pause').classList.remove('hidden'); $('pauseMsg').textContent = ''; }
+function showPause() { if (G.mode === 'menu') return; cancelInput(); $('pause').classList.remove('hidden'); $('pauseMsg').textContent = ''; }
 $('practiceBtn').onclick = () => { $('menuMsg').textContent = ''; resetLocal(0); makeBot(); enterGame('practice'); };
 $('createBtn').onclick = () => { $('menuMsg').textContent = ''; resetLocal(0); net.token = ''; net.connect('create', ''); };
 $('joinBtn').onclick = () => {

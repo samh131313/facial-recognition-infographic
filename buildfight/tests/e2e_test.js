@@ -11,6 +11,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const mk = async () => {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript(() => localStorage.setItem('bf.quality', 'low'));
     await ctx.addCookies([{ name: 'liq_site_access', value: process.env.BF_COOKIE || 'dev', domain: '127.0.0.1', path: '/' }]);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
     p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
