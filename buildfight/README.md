@@ -24,3 +24,5 @@ Edit values:
 - Cone `v` is 0 pyramid, 1 ridge along z, 2 ridge along x.
 
 Install and update with `scripts/buildfight_install.py` (see that file).
+
+Development: `python buildfight/dev_server.py` runs the game alone; tests live in `tests/`. Coding agents: see `AGENTS.md`.

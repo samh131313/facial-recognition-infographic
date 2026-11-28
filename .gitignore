@@ -8,3 +8,6 @@ __pycache__/
 # Game builds are large and come from the PythonAnywhere export (they live on the server volume).
 app/minecraft_game/
 app/fps_test/
+# Build Fight test output
+buildfight/tests/shots/
+node_modules/
