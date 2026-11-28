@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build Fight</title>
+<style>
+:root{--ink:#fff;--panel:rgba(18,14,40,.82);--accent:#ffd23f;--blue:#3fa9ff;--pink:#ff5fa2;--good:#5be37d;--bad:#ff5a5a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1238;color:var(--ink);font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;user-select:none}
+#cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#cross:before{left:10px;top:2px;width:2px;height:18px}#cross:after{top:10px;left:2px;height:2px;width:18px}
+#hitmark{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;opacity:0;transition:opacity .15s}
+#hitmark.on{opacity:1;transition:none}
+#hitmark i{position:absolute;width:12px;height:3px;background:#fff;box-shadow:0 0 3px #000}
+#hitmark.head i{background:var(--accent)}
+#dmgnum{position:absolute;left:calc(50% + 26px);top:calc(50% - 40px);font-weight:900;font-size:22px;color:#fff;text-shadow:0 2px 0 #000,0 0 6px #000;opacity:0;transition:opacity .4s,transform .4s}
+#dmgnum.on{opacity:1;transform:translateY(-10px);transition:none}
+#dmgnum.head{color:var(--accent)}
+#bars{position:absolute;left:22px;bottom:22px;width:300px}
+.bar{height:18px;border-radius:5px;background:rgba(0,0,0,.45);margin-top:6px;position:relative;overflow:hidden;border:2px solid rgba(255,255,255,.25)}
+.bar>b{display:block;height:100%;width:100%;transition:width .15s}
+.bar>span{position:absolute;inset:0;text-align:center;font-weight:800;font-size:13px;line-height:14px;text-shadow:0 1px 0 #000}
+#shieldBar>b{background:linear-gradient(90deg,#3fa9ff,#7fd4ff)}#hpBar>b{background:linear-gradient(90deg,#3bd16f,#9cff8a)}
+#slots{position:absolute;right:22px;bottom:22px;display:flex;gap:6px}
+.slot{width:62px;height:62px;border-radius:9px;background:rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.slot b{font-size:18px}.slot small{opacity:.75}
+.slot.on{border-color:var(--accent);background:rgba(255,210,63,.18);transform:translateY(-4px)}
+#ammo{position:absolute;right:26px;bottom:96px;font-weight:900;font-size:26px;text-shadow:0 2px 0 #000}
+#ammo small{font-size:15px;opacity:.8}
+#banner{position:absolute;left:50%;top:16%;transform:translateX(-50%);text-align:center;font-weight:900;font-size:44px;letter-spacing:1px;text-shadow:0 3px 0 #000,0 0 18px rgba(0,0,0,.6);white-space:nowrap}
+#banner small{display:block;font-size:18px;font-weight:700;letter-spacing:0}
+#topinfo{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--panel);padding:6px 14px;border-radius:10px;font-weight:700;font-size:14px;white-space:nowrap}
+#topinfo .me{color:var(--blue)}#topinfo .them{color:var(--pink)}
+#net{position:absolute;right:12px;top:10px;font-size:12px;background:var(--panel);padding:4px 8px;border-radius:8px}
+#feed{position:absolute;left:12px;top:10px;font-size:13px;max-width:40vw}
+#feed div{background:var(--panel);padding:4px 9px;border-radius:7px;margin-bottom:4px}
+#hurt{position:absolute;inset:0;box-shadow:inset 0 0 120px rgba(255,40,40,.0);transition:box-shadow .35s}
+#hurt.on{box-shadow:inset 0 0 140px rgba(255,40,40,.75);transition:none}
+#hint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);font-size:12px;opacity:.85;background:var(--panel);padding:4px 10px;border-radius:8px}
+#modeTag{position:absolute;left:50%;top:calc(50% + 28px);transform:translateX(-50%);font-size:12px;font-weight:800;background:rgba(0,0,0,.4);padding:2px 8px;border-radius:6px}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,rgba(60,30,120,.55),rgba(10,5,25,.88));z-index:5;padding:16px}
+.card{background:var(--panel);border:2px solid rgba(255,255,255,.12);border-radius:18px;padding:22px 24px;width:min(460px,100%);max-height:100%;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.logo{font-weight:1000;font-size:44px;line-height:1;letter-spacing:2px;text-align:center;margin:2px 0 4px;background:linear-gradient(180deg,#fff36b,#ff9b2f 55%,#ff4f8b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #2a1060)}
+.sub{text-align:center;opacity:.8;margin:0 0 16px;font-size:13px}
+button,.btn{font:inherit;font-weight:800;border:0;border-radius:11px;padding:11px 14px;cursor:pointer;color:#1b1238;background:var(--accent);box-shadow:0 4px 0 #b88900;width:100%;margin-top:9px}
+button.alt{background:#8d7bff;color:#fff;box-shadow:0 4px 0 #5340c9}
+button.ghost{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+button:disabled{opacity:.5;cursor:default}
+input{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#fff;margin-top:6px}
+label{display:block;font-size:12px;opacity:.85;margin-top:10px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+#menuMsg,#pauseMsg{min-height:20px;margin-top:10px;font-size:13px;color:#ffd0d0;text-align:center}
+.keys{font-size:12px;opacity:.85;columns:2;margin-top:12px}
+.keys b{display:inline-block;min-width:44px;color:var(--accent)}
+#codeBox{font-size:30px;font-weight:1000;letter-spacing:6px;text-align:center;background:rgba(0,0,0,.35);border-radius:10px;padding:8px;margin-top:8px;user-select:all}
+#endPanel{pointer-events:auto;position:absolute;left:50%;top:34%;transform:translateX(-50%);width:min(360px,90vw)}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="hidden">
+  <div id="hurt"></div>
+  <div id="cross"></div>
+  <div id="hitmark"><i style="left:0;top:3px;transform:rotate(45deg)"></i><i style="right:0;top:3px;transform:rotate(-45deg)"></i><i style="left:0;bottom:3px;transform:rotate(-45deg)"></i><i style="right:0;bottom:3px;transform:rotate(45deg)"></i></div>
+  <div id="dmgnum"></div>
+  <div id="modeTag"></div>
+  <div id="topinfo"></div>
+  <div id="net"></div>
+  <div id="feed"></div>
+  <div id="banner"></div>
+  <div id="ammo"></div>
+  <div id="bars">
+    <div class="bar" id="shieldBar"><b></b><span></span></div>
+    <div class="bar" id="hpBar"><b></b><span></span></div>
+  </div>
+  <div id="slots">
+    <div class="slot" data-s="0"><b>1</b><small>Rifle</small></div>
+    <div class="slot" data-s="1"><b>2</b><small>Shotgun</small></div>
+    <div class="slot" data-s="w"><b>Q</b><small>Wall</small></div>
+    <div class="slot" data-s="f"><b>F</b><small>Floor</small></div>
+    <div class="slot" data-s="r"><b>E</b><small>Ramp</small></div>
+    <div class="slot" data-s="c"><b>C</b><small>Cone</small></div>
+  </div>
+  <div id="hint">Click to aim &middot; Esc for menu &middot; G edits your builds</div>
+  <div id="endPanel" class="card hidden">
+    <div id="endText" style="text-align:center;font-weight:800"></div>
+    <button id="rematchBtn">Rematch</button>
+    <button id="leaveBtn" class="ghost">Leave match</button>
+  </div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="card">
+    <div class="logo">BUILD FIGHT</div>
+    <p class="sub">Box-fight style 1v1. Build, edit, out-play.</p>
+    <label for="nameInput">Your name</label>
+    <input id="nameInput" maxlength="16" placeholder="Player">
+    <button id="practiceBtn">Practice (solo, works offline)</button>
+    <button id="createBtn" class="alt">Create private 1v1</button>
+    <div class="row">
+      <input id="codeInput" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:3px">
+      <button id="joinBtn" class="alt" style="margin-top:6px">Join</button>
+    </div>
+    <label for="sensInput">Mouse sensitivity <span id="sensVal"></span></label>
+    <input id="sensInput" type="range" min="0.5" max="4" step="0.1" style="padding:0">
+    <div id="menuMsg"></div>
+    <div class="keys">
+      <div><b>WASD</b>move</div><div><b>Shift</b>sprint</div><div><b>Space</b>jump</div>
+      <div><b>Mouse</b>aim / shoot</div><div><b>RMB</b>zoom</div><div><b>R</b>reload</div>
+      <div><b>1 / 2</b>rifle / shotgun</div><div><b>Q</b>wall</div><div><b>F</b>floor</div>
+      <div><b>E</b>ramp</div><div><b>C</b>cone</div><div><b>G</b>edit (cycle)</div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <div class="logo" style="font-size:32px">PAUSED</div>
+    <div id="roomInfo" class="hidden">
+      <p class="sub" style="margin:8px 0 0">Room code (send this to your opponent)</p>
+      <div id="codeBox"></div>
+      <button id="copyBtn" class="ghost">Copy invite link</button>
+    </div>
+    <button id="resumeBtn">Resume</button>
+    <button id="quitBtn" class="ghost">Back to main menu</button>
+    <div id="pauseMsg"></div>
+  </div>
+</div>
+<script src="three.min.js"></script>
+<script src="bf_game.js"></script>
+</body>
+</html>
