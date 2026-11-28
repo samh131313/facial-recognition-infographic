@@ -58,6 +58,14 @@ label{display:block;font-size:12px;opacity:.85;margin-top:10px}
 .keys{font-size:12px;opacity:.85;columns:2;margin-top:12px}
 .keys b{display:inline-block;min-width:44px;color:var(--accent)}
 #codeBox{font-size:30px;font-weight:1000;letter-spacing:6px;text-align:center;background:rgba(0,0,0,.35);border-radius:10px;padding:8px;margin-top:8px;user-select:all}
+.bindrow{display:grid;grid-template-columns:1fr 112px 112px;gap:6px;align-items:center;margin-top:5px;font-size:13px}
+.bindbtn{margin:0;padding:7px 6px;font-size:12px;background:rgba(255,255,255,.12);color:#fff;box-shadow:none;border:2px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bindbtn.listening{border-color:var(--accent);background:rgba(255,210,63,.2)}
+.bindhead{display:grid;grid-template-columns:1fr 112px 112px;gap:6px;font-size:11px;opacity:.7;margin-top:12px;text-align:center}
+.bindhead span:first-child{text-align:left}
+#settings .card{width:min(560px,100%)}
+#bindList{max-height:min(42vh,420px);overflow-y:auto;padding-right:4px}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px}.check input{width:auto;margin:0}
 #endPanel{pointer-events:auto;position:absolute;left:50%;top:34%;transform:translateX(-50%);width:min(360px,90vw)}
 </style>
 </head>
@@ -106,15 +114,9 @@ label{display:block;font-size:12px;opacity:.85;margin-top:10px}
       <input id="codeInput" maxlength="6" placeholder="ROOM CODE" style="text-transform:uppercase;letter-spacing:3px">
       <button id="joinBtn" class="alt" style="margin-top:6px">Join</button>
     </div>
-    <label for="sensInput">Mouse sensitivity <span id="sensVal"></span></label>
-    <input id="sensInput" type="range" min="0.5" max="4" step="0.1" style="padding:0">
+    <button id="menuSettings" class="ghost">Settings &amp; controls</button>
     <div id="menuMsg"></div>
-    <div class="keys">
-      <div><b>WASD</b>move</div><div><b>Shift</b>sprint</div><div><b>Space</b>jump</div>
-      <div><b>Mouse</b>aim / shoot</div><div><b>RMB</b>zoom</div><div><b>R</b>reload</div>
-      <div><b>1 / 2</b>rifle / shotgun</div><div><b>Q</b>wall</div><div><b>F</b>floor</div>
-      <div><b>E</b>ramp</div><div><b>C</b>cone</div><div><b>G</b>edit (cycle)</div>
-    </div>
+    <div class="keys" id="keysLegend"></div>
   </div>
 </div>
 
@@ -127,8 +129,23 @@ label{display:block;font-size:12px;opacity:.85;margin-top:10px}
       <button id="copyBtn" class="ghost">Copy invite link</button>
     </div>
     <button id="resumeBtn">Resume</button>
+    <button id="pauseSettings" class="ghost">Settings &amp; controls</button>
     <button id="quitBtn" class="ghost">Back to main menu</button>
     <div id="pauseMsg"></div>
+  </div>
+</div>
+<div id="settings" class="overlay hidden">
+  <div class="card">
+    <div class="logo" style="font-size:30px">SETTINGS</div>
+    <label for="sensInput">Look sensitivity</label>
+    <div class="row" style="align-items:center"><input id="sensInput" type="range" min="0.1" max="4" step="0.05" style="padding:0;flex:3"><input id="sensNum" type="number" min="0.05" max="20" step="0.05" style="flex:1;margin-top:0"></div>
+    <label for="zoomInput">Zoom / aim sensitivity <span id="zoomVal"></span> (of look sensitivity)</label>
+    <input id="zoomInput" type="range" min="10" max="150" step="5" style="padding:0">
+    <label class="check"><input id="invertInput" type="checkbox"> Invert mouse Y</label>
+    <div class="bindhead"><span>Action</span><span>Bind 1</span><span>Bind 2</span></div>
+    <div id="bindList"></div>
+    <div id="bindMsg" style="min-height:18px;font-size:12px;margin-top:8px;color:#ffe9a8"></div>
+    <div class="row"><button id="resetBinds" class="ghost">Reset controls</button><button id="settingsBack">Done</button></div>
   </div>
 </div>
 <script src="three.min.js"></script>

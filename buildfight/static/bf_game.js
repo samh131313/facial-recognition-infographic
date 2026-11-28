@@ -98,8 +98,15 @@ const $ = (id) => document.getElementById(id);
 const store = {get(k, d) { try { const v = localStorage.getItem('bf.' + k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('bf.' + k, String(v)); } catch (e) {} }};
 let sens = parseFloat(store.get('sens', '1.6')) || 1.6;
-$('sensInput').value = sens; $('sensVal').textContent = sens.toFixed(1);
-$('sensInput').oninput = () => { sens = parseFloat($('sensInput').value); $('sensVal').textContent = sens.toFixed(1); store.set('sens', sens); };
+function setSens(v) { v = Math.max(0.05, Math.min(20, +v || 1.6)); sens = Math.round(v * 100) / 100; store.set('sens', sens); $('sensInput').value = Math.min(4, sens); $('sensNum').value = sens; }
+$('sensInput').oninput = () => setSens($('sensInput').value);
+$('sensNum').onchange = () => setSens($('sensNum').value);
+$('zoomInput').oninput = () => { zoomSens = $('zoomInput').value / 100; $('zoomVal').textContent = $('zoomInput').value + '%'; store.set('zoomSens', zoomSens); };
+$('invertInput').onchange = () => { invertY = $('invertInput').checked; store.set('invertY', invertY ? '1' : '0'); };
+$('resetBinds').onclick = () => { binds = JSON.parse(JSON.stringify(DEFAULT_BINDS)); saveBinds(); renderBinds(); $('bindMsg').textContent = 'Controls reset to defaults.'; };
+$('settingsBack').onclick = () => closeSettings();
+$('menuSettings').onclick = () => openSettings('menu');
+$('pauseSettings').onclick = () => openSettings('pause');
 $('nameInput').value = store.get('name', '');
 const qp = new URLSearchParams(location.search);
 if (qp.get('room')) $('codeInput').value = qp.get('room').toUpperCase().slice(0, 6);
@@ -242,38 +249,133 @@ function removePiece(key) {
 }
 function clearBuilds() { for (const k of [...G.builds.keys()]) removePiece(k); }
 
-// ---------------------------------------------------------------- input
-const keys = new Set();
-let mouseDown = false, wantFire = false;
+// ---------------------------------------------------------------- input + rebindable controls (2 binds each)
+const ACTIONS = [
+  ['forward', 'Move forward', ['KeyW', 'ArrowUp']], ['back', 'Move back', ['KeyS', 'ArrowDown']],
+  ['left', 'Move left', ['KeyA', 'ArrowLeft']], ['right', 'Move right', ['KeyD', 'ArrowRight']],
+  ['jump', 'Jump', ['Space', '']], ['sprint', 'Sprint', ['ShiftLeft', '']],
+  ['fire', 'Shoot / place build', ['Mouse0', '']], ['zoom', 'Zoom / aim', ['Mouse2', '']],
+  ['reload', 'Reload', ['KeyR', '']], ['weapon1', 'Rifle', ['Digit1', '']], ['weapon2', 'Shotgun', ['Digit2', '']],
+  ['wall', 'Build wall', ['KeyQ', 'Mouse4']], ['floor', 'Build floor', ['KeyF', '']], ['ramp', 'Build ramp', ['KeyE', 'Mouse3']],
+  ['cone', 'Build cone', ['KeyC', '']], ['edit', 'Edit build', ['KeyG', '']],
+];
+const DEFAULT_BINDS = Object.fromEntries(ACTIONS.map(([a, , d]) => [a, d.slice()]));
+let binds = JSON.parse(JSON.stringify(DEFAULT_BINDS));
+try { const saved = JSON.parse(store.get('binds', 'null')); if (saved) for (const [a] of ACTIONS) if (Array.isArray(saved[a]) && saved[a].length === 2) binds[a] = saved[a].map((v) => typeof v === 'string' ? v : ''); } catch (e) {}
+function saveBinds() { store.set('binds', JSON.stringify(binds)); refreshBindLabels(); }
+function keyName(c) {
+  if (!c) return '—';
+  const m = {Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5', WheelUp: 'Wheel up', WheelDown: 'Wheel down',
+    Space: 'Space', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`', CapsLock: 'Caps', Tab: 'Tab', Enter: 'Enter'};
+  if (m[c]) return m[c];
+  if (c.startsWith('Key')) return c.slice(3);
+  if (c.startsWith('Digit')) return c.slice(5);
+  if (c.startsWith('Numpad')) return 'Num ' + c.slice(6);
+  return c;
+}
+function shortName(c) {
+  const m = {Mouse0: 'LMB', Mouse1: 'MMB', Mouse2: 'RMB', Mouse3: 'M4', Mouse4: 'M5', WheelUp: 'Wh↑', WheelDown: 'Wh↓', ShiftLeft: 'Shift', ShiftRight: 'RShift',
+    ControlLeft: 'Ctrl', ControlRight: 'RCtrl', AltLeft: 'Alt', AltRight: 'RAlt', CapsLock: 'Caps', Space: 'Spc'};
+  return m[c] || keyName(c);
+}
+function codeActions(code) { return ACTIONS.filter(([a]) => binds[a].includes(code)).map(([a]) => a); }
+const pressed = new Set();
+function held(a) { const b = binds[a]; return (b[0] && pressed.has(b[0])) || (b[1] && pressed.has(b[1])); }
+let mouseDown = false, wantFire = false, capture = null;
 function locked() { return document.pointerLockElement === canvas; }
 function lockMouse() { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
-canvas.addEventListener('click', () => { if (G.mode !== 'menu' && !locked() && $('pause').classList.contains('hidden')) lockMouse(); });
+canvas.addEventListener('click', () => { if (G.mode !== 'menu' && !locked() && $('pause').classList.contains('hidden') && $('settings').classList.contains('hidden')) lockMouse(); });
 document.addEventListener('pointerlockchange', () => {
-  if (!locked() && (G.mode === 'practice' || G.mode === 'online') && !G.endShown) showPause();
+  if (!locked() && (G.mode === 'practice' || G.mode === 'online') && !G.endShown && $('settings').classList.contains('hidden')) showPause();
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked()) return;
-  const k = 0.0022 * sens * (G.zoom ? 0.55 : 1);
-  G.yaw -= e.movementX * k; G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch - e.movementY * k));
+  const k = 0.0022 * sens * (G.zoom ? zoomSens : 1);
+  G.yaw -= e.movementX * k; G.pitch = Math.max(-1.45, Math.min(1.45, G.pitch - e.movementY * k * (invertY ? -1 : 1)));
 });
-document.addEventListener('mousedown', (e) => { if (!locked()) return; if (e.button === 0) { mouseDown = true; wantFire = true; } if (e.button === 2) G.zoom = true; });
-document.addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) G.zoom = false; });
+function press(code) {
+  if (capture) { finishCapture(code); return true; }
+  const inGame = G.mode !== 'menu' && !G.endShown && $('pause').classList.contains('hidden') && $('settings').classList.contains('hidden');
+  if (!inGame || (code.startsWith('Mouse') && !locked())) return false;
+  const first = !pressed.has(code);
+  pressed.add(code);
+  const acts = codeActions(code);
+  if (first) for (const a of acts) trigger(a);
+  return acts.length > 0;
+}
+function release(code) { pressed.delete(code); }
+function trigger(a) {
+  if (a === 'fire') wantFire = true;
+  else if (a === 'weapon1') selectWeapon(0); else if (a === 'weapon2') selectWeapon(1);
+  else if (a === 'wall') selectBuild('w'); else if (a === 'floor') selectBuild('f');
+  else if (a === 'ramp') selectBuild('r'); else if (a === 'cone') selectBuild('c');
+  else if (a === 'edit') tryEdit(); else if (a === 'reload') startReload(G.weapon);
+}
+document.addEventListener('mousedown', (e) => {
+  if (capture && e.button === 0 && e.target !== capture.btn) { finishCapture(null); return; }   // clicking elsewhere cancels
+  if (press('Mouse' + e.button) || locked()) e.preventDefault();
+});
+document.addEventListener('mouseup', (e) => { release('Mouse' + e.button); if (e.button === 3 || e.button === 4) e.preventDefault(); });
+document.addEventListener('wheel', (e) => {
+  if (!e.deltaY) return;
+  const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
+  if (capture || locked()) { press(code); release(code); }
+}, {passive: true});
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('keydown', (e) => {
+  if (capture) { e.preventDefault(); finishCapture(e.code === 'Escape' ? null : (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code); return; }
   if (e.target && e.target.tagName === 'INPUT') return;
-  keys.add(e.code);
-  if (G.mode === 'menu') return;
-  const c = e.code;
-  if (c === 'Digit1') selectWeapon(0); else if (c === 'Digit2') selectWeapon(1);
-  else if (c === 'KeyQ') selectBuild('w'); else if (c === 'KeyF') selectBuild('f');
-  else if (c === 'KeyE') selectBuild('r'); else if (c === 'KeyC') selectBuild('c');
-  else if (c === 'KeyG') tryEdit(); else if (c === 'KeyR') startReload(G.weapon);
-  if (['Space', 'KeyQ', 'KeyF', 'KeyE', 'KeyC', 'KeyG', 'Tab'].includes(c)) e.preventDefault();
+  if (press(e.code)) e.preventDefault();
 });
-document.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => { keys.clear(); mouseDown = false; });
+document.addEventListener('keyup', (e) => release(e.code));
+window.addEventListener('blur', () => { pressed.clear(); });
 function selectWeapon(w) { G.weapon = w; G.buildKind = null; updateSlots(); }
 function selectBuild(k) { G.buildKind = G.buildKind === k ? null : k; updateSlots(); }
+
+// settings screen
+let zoomSens = parseFloat(store.get('zoomSens', '0.55')) || 0.55, invertY = store.get('invertY', '0') === '1';
+function startCapture(a, slot, btn) {
+  if (capture) capture.btn.classList.remove('listening');
+  capture = {a, slot, btn}; btn.classList.add('listening'); btn.textContent = 'Press a key…';
+  $('bindMsg').textContent = 'Press any key or mouse button. Esc cancels, Backspace clears.';
+}
+function finishCapture(code) {
+  const c = capture; capture = null; c.btn.classList.remove('listening');
+  if (code === null) { $('bindMsg').textContent = ''; renderBinds(); return; }
+  let moved = '';
+  if (code) for (const [a, label] of ACTIONS) for (let k = 0; k < 2; k++) if (binds[a][k] === code && !(a === c.a && k === c.slot)) { binds[a][k] = ''; moved = label; }
+  binds[c.a][c.slot] = code; saveBinds(); renderBinds();
+  $('bindMsg').textContent = code ? (moved ? `${keyName(code)} was moved from “${moved}”.` : '') : 'Bind cleared.';
+}
+function renderBinds() {
+  const box = $('bindList'); box.innerHTML = '';
+  for (const [a, label] of ACTIONS) {
+    const row = document.createElement('div'); row.className = 'bindrow';
+    const name = document.createElement('span'); name.textContent = label; row.appendChild(name);
+    for (let k = 0; k < 2; k++) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'bindbtn'; b.dataset.action = a; b.dataset.slot = k;
+      b.textContent = keyName(binds[a][k]);
+      b.onclick = (ev) => { ev.stopPropagation(); setTimeout(() => startCapture(a, k, b), 0); };
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}
+function refreshBindLabels() {
+  const lab = (a) => shortName(binds[a][0] || binds[a][1]);
+  const map = {0: 'weapon1', 1: 'weapon2', w: 'wall', f: 'floor', r: 'ramp', c: 'cone'};
+  for (const s of document.querySelectorAll('.slot')) s.querySelector('b').textContent = lab(map[s.dataset.s]);
+  $('hint').textContent = `Click to aim · Esc for menu · ${lab('edit')} edits your builds`;
+  const both = (a) => [binds[a][0], binds[a][1]].filter(Boolean).map(keyName).join(' / ') || '—';
+  $('keysLegend').innerHTML = ACTIONS.map(([a, label]) => `<div><b>${esc(both(a))}</b> ${esc(label)}</div>`).join('');
+}
+function openSettings(from) {
+  G.settingsFrom = from; $(from).classList.add('hidden'); $('settings').classList.remove('hidden');
+  $('sensNum').value = sens; $('sensInput').value = Math.min(4, sens); $('zoomInput').value = Math.round(zoomSens * 100); $('zoomVal').textContent = Math.round(zoomSens * 100) + '%';
+  $('invertInput').checked = invertY; $('bindMsg').textContent = ''; renderBinds();
+}
+function closeSettings() { if (capture) finishCapture(null); $('settings').classList.add('hidden'); $(G.settingsFrom || 'menu').classList.remove('hidden'); }
 
 // ---------------------------------------------------------------- physics
 const R = 0.35, H = 1.8, STEP = 0.45, GRAV = 22, JUMP = 7.6, WALK = 5.6, SPRINT = 7.9;
@@ -286,19 +388,19 @@ function stepPhysics(dt) {
   const fwd = [Math.sin(G.yaw), Math.cos(G.yaw)], right = [-Math.cos(G.yaw), Math.sin(G.yaw)];
   let mx = 0, mz = 0;
   if (!G.frozen && G.alive) {
-    if (keys.has('KeyW')) { mx += fwd[0]; mz += fwd[1]; }
-    if (keys.has('KeyS')) { mx -= fwd[0]; mz -= fwd[1]; }
-    if (keys.has('KeyD')) { mx += right[0]; mz += right[1]; }
-    if (keys.has('KeyA')) { mx -= right[0]; mz -= right[1]; }
+    if (held('forward')) { mx += fwd[0]; mz += fwd[1]; }
+    if (held('back')) { mx -= fwd[0]; mz -= fwd[1]; }
+    if (held('right')) { mx += right[0]; mz += right[1]; }
+    if (held('left')) { mx -= right[0]; mz -= right[1]; }
   }
   const len = Math.hypot(mx, mz);
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sprint = held('sprint');
   const speed = (sprint && !G.zoom ? SPRINT : WALK) * (G.zoom ? 0.7 : 1);
   const tx = len ? mx / len * speed : 0, tz = len ? mz / len * speed : 0;
   const acc = G.onGround ? 14 : 4;
   G.vel[0] += (tx - G.vel[0]) * Math.min(1, acc * dt);
   G.vel[2] += (tz - G.vel[2]) * Math.min(1, acc * dt);
-  if (keys.has('Space') && G.onGround && !G.frozen && G.alive) { G.vel[1] = JUMP; G.onGround = false; }
+  if (held('jump') && G.onGround && !G.frozen && G.alive) { G.vel[1] = JUMP; G.onGround = false; }
   G.vel[1] -= GRAV * dt;
   const boxes = colliders();
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(G.vel[0]), Math.abs(G.vel[1]), Math.abs(G.vel[2])) * dt / 0.12));
@@ -710,6 +812,7 @@ function frame(now) {
     for (let w = 0; w < 2; w++) if (G.reloadUntil[w] && t >= G.reloadUntil[w]) { G.reloadUntil[w] = 0; G.ammo[w] = WEAPONS[w].mag; }
     stepPhysics(dt);
     const target = updateGhost();
+    mouseDown = locked() && held('fire'); G.zoom = locked() && held('zoom');
     if (locked() && G.alive && !G.frozen) {
       if (G.buildKind) { if (mouseDown) placeBuild(target); }
       else if (wantFire || (mouseDown && WEAPONS[G.weapon].auto)) tryFire();
@@ -726,9 +829,10 @@ function frame(now) {
   }
   renderer.render(scene, camera);
 }
+refreshBindLabels();
 requestAnimationFrame(frame);
 
 // small read-only hook for automated tests / debugging
-window.__bf = {G, net, aimAt(pos) { const eye = [G.pos[0], G.pos[1] + EYE, G.pos[2]]; const dx = pos[0] - eye[0], dy = pos[1] - eye[1], dz = pos[2] - eye[2]; G.yaw = Math.atan2(dx, dz); G.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
+window.__bf = {G, net, binds: () => binds, held, aimAt(pos) { const eye = [G.pos[0], G.pos[1] + EYE, G.pos[2]]; const dx = pos[0] - eye[0], dy = pos[1] - eye[1], dz = pos[2] - eye[2]; G.yaw = Math.atan2(dx, dz); G.pitch = Math.atan2(dy, Math.hypot(dx, dz)); },
   opp: () => oppState, fire: tryFire, build(k) { G.buildKind = k; updateCamera(); placeBuild(buildTarget(k)); G.buildKind = null; }, edit: tryEdit, select: selectWeapon, dummy: () => dummy};
 })();
