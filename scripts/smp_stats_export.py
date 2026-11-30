@@ -4,6 +4,12 @@
 Reads world/stats/<uuid>.json, world/advancements/<uuid>.json and usercache.json, writes a
 compact JSON and copies it into the website container (/data/mysite/smp_stats.json).
 No passwords, IPs or coordinates are included.
+
+Manual corrections: an optional JSON file (MC_STATS_ADJUST, default
+/var/lib/liquidity/smp_stats_adjust.json) adds offsets to the website numbers only; the game's
+own stats files are never changed. Keys are player names (any case) or UUIDs, e.g.
+  {"Ayanakoji": {"player_kills": -15}, "salami": {"deaths": -30}}
+Results never go below 0, and later kills/deaths keep counting on top of the offset.
 """
 import glob
 import json
@@ -14,6 +20,7 @@ import time
 SRV = os.environ.get('MC_DIR', '/opt/minecraft/server')
 OUT = os.environ.get('MC_STATS_OUT', '/var/lib/liquidity/smp_stats.json')
 DRY = os.environ.get('MC_DRYRUN') == '1'
+ADJUST = os.environ.get('MC_STATS_ADJUST', '/var/lib/liquidity/smp_stats_adjust.json')
 
 MOVE = ('walkOneCm', 'sprintOneCm', 'crouchOneCm', 'swimOneCm', 'flyOneCm', 'climbOneCm',
         'fallOneCm', 'diveOneCm', 'boatOneCm', 'horseOneCm', 'pigOneCm', 'minecartOneCm',
@@ -73,7 +80,26 @@ def summarize(d):
     }
 
 
+def load_adjustments():
+    try:
+        raw = json.load(open(ADJUST))
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        print('adjustments file ignored:', e)
+        return {}
+    return {str(k).lower(): v for k, v in raw.items() if isinstance(v, dict)}
+
+
+def apply_adjustments(p, uuid, adj):
+    for key in (uuid.lower(), p['name'].lower()):
+        for field, delta in adj.get(key, {}).items():
+            if isinstance(p.get(field), int) and isinstance(delta, int):
+                p[field] = max(0, p[field] + delta)
+
+
 def main():
+    adj = load_adjustments()
     names = {}
     try:
         for e in json.load(open(os.path.join(SRV, 'usercache.json'))):
@@ -97,6 +123,7 @@ def main():
             pass
         s['advancements'] = adv
         s['name'] = names.get(u, u[:8])
+        apply_adjustments(s, u, adj)
         players.append(s)
     players.sort(key=lambda p: -p['playtime_min'])
     data = {'updated': int(time.time()), 'players': players}

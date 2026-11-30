@@ -64,7 +64,7 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | `mc_smp_setup.sh` | Survival settings: LuckPerms, EssentialsX teleport delays, homes, etc. (backups `*.bak-smp`) | careful: re-applies its settings |
 | `mc_features_setup.sh` | Voice chat, plus the 5-minute `liquidity-smp-stats` timer (downloads `smp_stats_export.py` from this branch) | one-time |
 | `server_tuneup.sh` | Swap file, Minecraft memory, other host tuning | safe |
-| `smp_stats_export.py` | Runs every 5 minutes from that timer (installed as `/usr/local/bin/liquidity-smp-stats`). Summarizes player stats into the website's `smp_stats.json`. `MC_DRYRUN=1` skips copying into the container. | automatic |
+| `smp_stats_export.py` | Runs every 5 minutes from that timer (installed as `/usr/local/bin/liquidity-smp-stats`). Summarizes player stats into the website's `smp_stats.json`. `MC_DRYRUN=1` skips copying into the container. Optional `/var/lib/liquidity/smp_stats_adjust.json` corrects website numbers per player, e.g. `{"Ayanakoji": {"player_kills": -15}}` (never touches game files). | automatic |
 | `mc_import_world.py` | Imports an Eaglercraft world (vanilla `.zip`) into the server | on demand |
 | `mc_epk_players.py` | Recovers player inventories from an Eaglercraft `.epk` world export | on demand |
 
