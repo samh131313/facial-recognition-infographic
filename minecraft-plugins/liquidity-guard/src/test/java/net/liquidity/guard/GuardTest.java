@@ -1,0 +1,357 @@
+package net.liquidity.guard;
+
+import fr.xephi.authme.events.LoginEvent;
+import fr.xephi.authme.events.LogoutEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
+
+import java.io.File;
+import java.io.InputStreamReader;
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.logging.Logger;
+
+/**
+ * Plain-JVM tests: fake players/inventories built with java.lang.reflect.Proxy, real Bukkit and
+ * AuthMe event classes. Run: java -cp <api jars>:<classes> net.liquidity.guard.GuardTest
+ */
+public final class GuardTest {
+
+    static int passed, failed;
+    static final Map<UUID, Player> ONLINE = new HashMap<>();
+
+    /** A fake player: inventory of 41 slots like 1.12 (36 storage + 4 armor + offhand). */
+    static final class Fake {
+        final UUID id = UUID.randomUUID();
+        final String name;
+        ItemStack[] slots = new ItemStack[41];
+        boolean online = true;
+        boolean bypass;
+        final List<String> messages = new ArrayList<>();
+        final List<ItemStack> dropped = new ArrayList<>();
+        Player player;
+        Fake(String name) { this.name = name; }
+    }
+
+    static Player make(Fake f) {
+        PlayerInventory inv = (PlayerInventory) Proxy.newProxyInstance(GuardTest.class.getClassLoader(),
+                new Class[]{PlayerInventory.class}, (pr, m, a) -> {
+                    switch (m.getName()) {
+                        case "getContents": return f.slots.clone();
+                        case "getSize": return f.slots.length;
+                        case "setContents": {
+                            ItemStack[] in = (ItemStack[]) a[0];
+                            if (in.length > f.slots.length) throw new IllegalArgumentException("too big");
+                            ItemStack[] n = new ItemStack[f.slots.length];
+                            System.arraycopy(in, 0, n, 0, in.length);
+                            f.slots = n;
+                            return null;
+                        }
+                        case "addItem": {
+                            HashMap<Integer, ItemStack> left = new HashMap<>();
+                            ItemStack[] items = (ItemStack[]) a[0];
+                            for (int k = 0; k < items.length; k++) {
+                                boolean placed = false;
+                                for (int i = 0; i < 36; i++) {
+                                    if (f.slots[i] == null) { f.slots[i] = items[k].clone(); placed = true; break; }
+                                }
+                                if (!placed) left.put(k, items[k]);
+                            }
+                            return left;
+                        }
+                        case "hashCode": return System.identityHashCode(pr);
+                        case "equals": return pr == a[0];
+                        default: throw new UnsupportedOperationException("inventory." + m.getName());
+                    }
+                });
+        World world = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
+            if (m.getName().equals("dropItemNaturally")) { f.dropped.add((ItemStack) a[1]); return null; }
+            if (m.getName().equals("hashCode")) return 1;
+            if (m.getName().equals("equals")) return pr == a[0];
+            throw new UnsupportedOperationException("world." + m.getName());
+        });
+        Player p = (Player) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Player.class}, (pr, m, a) -> {
+            switch (m.getName()) {
+                case "getUniqueId": return f.id;
+                case "getName": case "getDisplayName": return f.name;
+                case "getInventory": return inv;
+                case "isOnline": return f.online;
+                case "updateInventory": return null;
+                case "sendMessage": f.messages.add(String.valueOf(a[0])); return null;
+                case "hasPermission": return f.bypass && CombatTag.BYPASS.equals(a[0]);
+                case "getWorld": return world;
+                case "getLocation": return new Location(world, 0, 64, 0);
+                case "getServer": return Bukkit.getServer();
+                case "hashCode": return f.id.hashCode();
+                case "equals": return pr == a[0];
+                case "toString": return "Fake(" + f.name + ")";
+                default: throw new UnsupportedOperationException("player." + m.getName());
+            }
+        });
+        f.player = p;
+        ONLINE.put(f.id, p);
+        return p;
+    }
+
+    static void installServer() {
+        org.bukkit.inventory.ItemFactory items = (org.bukkit.inventory.ItemFactory) Proxy.newProxyInstance(
+                GuardTest.class.getClassLoader(), new Class[]{org.bukkit.inventory.ItemFactory.class}, (pr, m, a) -> {
+                    switch (m.getName()) {
+                        case "equals": return a.length == 2 ? java.util.Objects.equals(a[0], a[1]) : pr == a[0];
+                        case "getItemMeta": return null;
+                        case "hashCode": return 11;
+                        default: throw new UnsupportedOperationException("itemFactory." + m.getName());
+                    }
+                });
+        Server s = (Server) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Server.class}, (pr, m, a) -> {
+            switch (m.getName()) {
+                case "getName": return "FakeServer";
+                case "getVersion": case "getBukkitVersion": return "test";
+                case "getLogger": return Logger.getLogger("fake");
+                case "isPrimaryThread": return true;
+                case "getItemFactory": return items;
+                case "getOnlinePlayers": return new ArrayList<>(ONLINE.values());
+                case "getPlayer": return a[0] instanceof UUID ? ONLINE.get(a[0]) : null;
+                case "hashCode": return 7;
+                case "equals": return pr == a[0];
+                default: throw new UnsupportedOperationException("server." + m.getName());
+            }
+        });
+        Bukkit.setServer(s);
+    }
+
+    static void check(String what, boolean ok) {
+        if (ok) { passed++; System.out.println("  PASS " + what); }
+        else { failed++; System.out.println("  FAIL " + what); }
+    }
+
+    static ItemStack it(Material m, int n) { return new ItemStack(m, n); }
+
+    static boolean empty(Fake f) {
+        for (ItemStack i : f.slots) if (i != null && i.getType() != Material.AIR) return false;
+        return true;
+    }
+
+    static int count(Fake f, Material m) {
+        int c = 0;
+        for (ItemStack i : f.slots) if (i != null && i.getType() == m) c += i.getAmount();
+        for (ItemStack i : f.dropped) if (i.getType() == m) c += i.getAmount();
+        return c;
+    }
+
+    static Fake loaded(String name) {
+        Fake f = new Fake(name);
+        f.slots[0] = it(Material.DIAMOND_SWORD, 1);
+        f.slots[5] = it(Material.DIAMOND, 30);
+        f.slots[35] = it(Material.GOLDEN_APPLE, 3);
+        f.slots[39] = it(Material.DIAMOND_HELMET, 1);   // armor slot
+        f.slots[40] = it(Material.SHIELD, 1);           // offhand
+        make(f);
+        return f;
+    }
+
+    static boolean original(Fake f) {
+        return f.slots[0] != null && f.slots[0].getType() == Material.DIAMOND_SWORD
+                && f.slots[5] != null && f.slots[5].getType() == Material.DIAMOND && f.slots[5].getAmount() == 30
+                && f.slots[35] != null && f.slots[35].getType() == Material.GOLDEN_APPLE
+                && f.slots[39] != null && f.slots[39].getType() == Material.DIAMOND_HELMET
+                && f.slots[40] != null && f.slots[40].getType() == Material.SHIELD;
+    }
+
+    public static void main(String[] args) throws Exception {
+        installServer();
+        File dir = Files.createTempDirectory("lguard").toFile();
+        Set<UUID> authed = new HashSet<>();
+        LoginInventoryGuard g = new LoginInventoryGuard(null, dir, Logger.getLogger("guard"), p -> authed.contains(p.getUniqueId()));
+
+        System.out.println("Inventory guard");
+        Fake a = loaded("Salami");
+        g.onJoin(new PlayerJoinEvent(a.player, ""));
+        check("impostor sees an empty inventory after join (incl. armor + offhand)", empty(a));
+        check("items saved to a file", g.heldFile(a.player).exists());
+        authed.add(a.id);
+        g.onLogin(new LoginEvent(a.player));
+        check("after AuthMe login every item is back in the same slot", original(a));
+        check("held file gone after restore", !g.heldFile(a.player).exists());
+        check("a copy is kept in restored/", new File(dir, "restored").listFiles().length == 1);
+        g.onLogin(new LoginEvent(a.player));
+        check("a second login event doesn't duplicate anything", count(a, Material.DIAMOND) == 30);
+
+        Fake b = loaded("Imposter");
+        g.onJoin(new PlayerJoinEvent(b.player, ""));
+        g.onQuit(new PlayerQuitEvent(b.player, ""));
+        check("leaving without logging in puts items back before the server saves", original(b));
+
+        Fake c = loaded("Crash");
+        g.onJoin(new PlayerJoinEvent(c.player, ""));
+        c.slots = new ItemStack[41];   // server crashed: saved player file was empty
+        g.simulateRestart();           // memory is gone; only the file on disk is left
+        g.onJoin(new PlayerJoinEvent(c.player, ""));
+        check("after a crash, rejoining doesn't overwrite the saved file", g.heldFile(c.player).exists());
+        authed.add(c.id);
+        g.onLogin(new LoginEvent(c.player));
+        check("after a crash, login still gives everything back (read from the file)", original(c));
+
+        Fake d = loaded("Kit");
+        g.onJoin(new PlayerJoinEvent(d.player, ""));
+        d.slots[3] = it(Material.BREAD, 16);    // e.g. a first-join kit given after our join handler
+        g.check(d.player);
+        check("items given before login are hidden too", empty(d));
+        check("...and both the original items and the kit are in the file", g.heldFile(d.player).exists());
+        authed.add(d.id);
+        g.check(d.player);
+        check("the 1-second check restores after login (no event needed)", original(d));
+        check("...and the kit items are kept", count(d, Material.BREAD) == 16);
+
+        Fake e = loaded("Already");
+        authed.add(e.id);
+        g.onJoin(new PlayerJoinEvent(e.player, ""));
+        check("a player already logged in (session) is left alone", original(e) && !g.heldFile(e.player).exists());
+
+        Fake f = loaded("LogoutCmd");
+        authed.add(f.id);
+        authed.remove(f.id);
+        g.onLogout(new LogoutEvent(f.player));
+        check("/logout hides the inventory again", empty(f));
+        authed.add(f.id);
+        g.onLogin(new LoginEvent(f.player));
+        check("and logging back in restores it", original(f));
+
+        Fake h = loaded("Corrupt");
+        Files.write(g.heldFile(h.player).toPath(), "slots: [[[ not yaml".getBytes(StandardCharsets.UTF_8));
+        ItemStack[] before = h.slots.clone();
+        g.onJoin(new PlayerJoinEvent(h.player, ""));
+        check("an unreadable file means the inventory is left alone (nothing lost)", Arrays.equals(before, h.slots));
+
+        Fake k = loaded("Full");
+        g.onJoin(new PlayerJoinEvent(k.player, ""));
+        for (int i = 0; i < 36; i++) k.slots[i] = it(Material.DIRT, 64);   // inventory somehow filled
+        authed.add(k.id);
+        g.restore(k.player);
+        check("if the inventory got filled, saved items win and extras drop at the feet", original(k)
+                && count(k, Material.DIRT) == 36 * 64);
+
+        Fake m = loaded("Everyone");
+        g.onJoin(new PlayerJoinEvent(m.player, ""));
+        g.restoreEveryone();
+        check("plugin shutdown gives items back to players still logging in", original(m));
+
+        System.out.println("Combat tag");
+        YamlConfiguration cfg = YamlConfiguration.loadConfiguration(new InputStreamReader(
+                GuardTest.class.getResourceAsStream("/config.yml"), StandardCharsets.UTF_8));
+        CombatTag ct = new CombatTag(null, cfg.getConfigurationSection("combat"));
+        Fake x = new Fake("Attacker"); make(x);
+        Fake y = new Fake("Victim"); make(y);
+        Fake z = new Fake("Bystander"); make(z);
+
+        PlayerCommandPreprocessEvent pre = new PlayerCommandPreprocessEvent(x.player, "/spawn");
+        ct.onCommand(pre);
+        check("not in combat: /spawn allowed", !pre.isCancelled());
+
+        ct.onHit(new EntityDamageByEntityEvent(x.player, y.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0));
+        check("both players told they're in combat", !x.messages.isEmpty() && !y.messages.isEmpty());
+        String[] blockedCmds = {"/spawn", "/home base", "/tpa Bob", "/tpahere Bob", "/tpaccept", "/tpyes",
+                "/tpr", "/rtp", "/wild", "/back", "/warp shop", "/tp 0 64 0", "/essentials:tpa Bob", "/ESSENTIALS:SPAWN",
+                "/ehome", "/etpr", "/minecraft:tp Bob", "/top", "/jump"};
+        boolean allBlocked = true;
+        for (String cmd : blockedCmds) {
+            PlayerCommandPreprocessEvent ev = new PlayerCommandPreprocessEvent(y.player, cmd);
+            ct.onCommand(ev);
+            if (!ev.isCancelled()) { allBlocked = false; System.out.println("    not blocked: " + cmd); }
+        }
+        check("victim: all " + blockedCmds.length + " teleport commands blocked", allBlocked);
+        PlayerCommandPreprocessEvent atk = new PlayerCommandPreprocessEvent(x.player, "/home");
+        ct.onCommand(atk);
+        check("attacker is blocked too", atk.isCancelled());
+
+        String[] allowed = {"/msg Bob hi", "/sethome base", "/homes", "/tpdeny", "/tpacancel", "/list", "/login x", "/r hi", "/tps", "/spawnmob"};
+        boolean noneBlocked = true;
+        for (String cmd : allowed) {
+            PlayerCommandPreprocessEvent ev = new PlayerCommandPreprocessEvent(y.player, cmd);
+            ct.onCommand(ev);
+            if (ev.isCancelled()) { noneBlocked = false; System.out.println("    wrongly blocked: " + cmd); }
+        }
+        check("other commands still work in combat (" + allowed.length + " checked)", noneBlocked);
+
+        PlayerCommandPreprocessEvent by = new PlayerCommandPreprocessEvent(z.player, "/spawn");
+        ct.onCommand(by);
+        check("bystander not affected", !by.isCancelled());
+
+        Location from = new Location(null, 0, 64, 0), to = new Location(null, 100, 64, 100);
+        PlayerTeleportEvent warm = new PlayerTeleportEvent(x.player, from, to, PlayerTeleportEvent.TeleportCause.COMMAND);
+        ct.onTeleport(warm);
+        check("an Essentials warmup that finishes during combat is cancelled", warm.isCancelled());
+        PlayerTeleportEvent pearl = new PlayerTeleportEvent(x.player, from, to, PlayerTeleportEvent.TeleportCause.ENDER_PEARL);
+        ct.onTeleport(pearl);
+        check("ender pearls still work", !pearl.isCancelled());
+        PlayerTeleportEvent plug = new PlayerTeleportEvent(x.player, from, to, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        ct.onTeleport(plug);
+        check("plugin teleports (AuthMe etc.) still work", !plug.isCancelled());
+
+        Fake s = new Fake("Shooter"); make(s);
+        Fake t = new Fake("Target"); make(t);
+        Arrow arrow = (Arrow) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Arrow.class}, (pr, mm, aa) -> {
+            if (mm.getName().equals("getShooter")) return s.player;
+            if (mm.getName().equals("hashCode")) return 3;
+            if (mm.getName().equals("equals")) return pr == aa[0];
+            throw new UnsupportedOperationException("arrow." + mm.getName());
+        });
+        ct.onHit(new EntityDamageByEntityEvent(arrow, t.player, EntityDamageEvent.DamageCause.PROJECTILE, 3.0));
+        PlayerCommandPreprocessEvent sh = new PlayerCommandPreprocessEvent(s.player, "/spawn");
+        ct.onCommand(sh);
+        check("bow shots tag the shooter", sh.isCancelled());
+
+        Fake self = new Fake("Self"); make(self);
+        ct.onHit(new EntityDamageByEntityEvent(self.player, self.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1.0));
+        PlayerCommandPreprocessEvent se = new PlayerCommandPreprocessEvent(self.player, "/spawn");
+        ct.onCommand(se);
+        check("hurting yourself doesn't tag you", !se.isCancelled());
+
+        Fake op = new Fake("Op"); op.bypass = true; make(op);
+        ct.onHit(new EntityDamageByEntityEvent(op.player, z.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 1.0));
+        PlayerCommandPreprocessEvent opc = new PlayerCommandPreprocessEvent(op.player, "/spawn");
+        ct.onCommand(opc);
+        check("bypass permission is never tagged", !opc.isCancelled());
+
+        ct.onDeath(new PlayerDeathEvent(y.player, new ArrayList<>(), 0, ""));
+        PlayerCommandPreprocessEvent dead = new PlayerCommandPreprocessEvent(y.player, "/home");
+        ct.onCommand(dead);
+        check("dying ends combat", !dead.isCancelled());
+
+        x.messages.clear();
+        ct.endNow(x.player);
+        ct.expire();
+        PlayerCommandPreprocessEvent later = new PlayerCommandPreprocessEvent(x.player, "/spawn");
+        ct.onCommand(later);
+        check("after the timer runs out, teleports work again", !later.isCancelled());
+        check("and the player is told they're out of combat", x.messages.size() == 1 && x.messages.get(0).contains("out of combat"));
+
+        System.out.println();
+        System.out.println(passed + " passed, " + failed + " failed");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+}

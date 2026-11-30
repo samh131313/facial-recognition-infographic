@@ -1,0 +1,65 @@
+# LiquidityGuard settings. After editing, restart the server (no reload command).
+
+combat:
+  # Seconds a player stays "in combat" after hitting or being hit by another player.
+  seconds: 15
+  # Commands blocked while in combat. Matching ignores case, the leading slash and any
+  # "plugin:" prefix, so "tpa" also blocks "/essentials:tpa".
+  # Any teleport started by a command (cause COMMAND) is blocked too, even if its command
+  # isn't listed here, which covers Essentials warmups that finish during a fight.
+  blocked-commands:
+    - spawn
+    - espawn
+    - home
+    - ehome
+    - tpa
+    - etpa
+    - tpahere
+    - etpahere
+    - tpaall
+    - etpaall
+    - tpaccept
+    - etpaccept
+    - tpyes
+    - etpyes
+    - tpr
+    - etpr
+    - rtp
+    - ertp
+    - tprandom
+    - etprandom
+    - randomtp
+    - wild
+    - tp
+    - etp
+    - teleport
+    - tphere
+    - etphere
+    - tpo
+    - etpo
+    - tpohere
+    - etpohere
+    - tppos
+    - etppos
+    - tpall
+    - etpall
+    - tpoffline
+    - back
+    - eback
+    - return
+    - warp
+    - ewarp
+    - jump
+    - ejump
+    - j
+    - jumpto
+    - top
+    - etop
+    - world
+    - eworld
+    - hub
+    - lobby
+  messages:
+    tagged: "&cYou're in combat! Teleports are blocked for {seconds}s."
+    blocked: "&cYou can't teleport during combat ({left}s left)."
+    expired: "&aYou're out of combat."

@@ -1,0 +1,10 @@
+name: LiquidityGuard
+version: 1.0.0
+main: net.liquidity.guard.LiquidityGuard
+api-version: '1.12'
+depend: [AuthMe]
+description: Hides inventories until AuthMe login, and blocks teleport commands during PvP combat.
+permissions:
+  liquidityguard.combat.bypass:
+    description: Not combat-tagged and can always teleport.
+    default: false

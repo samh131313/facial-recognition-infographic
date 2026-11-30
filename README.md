@@ -30,6 +30,7 @@ Other things to know:
 | `app/` | Empty on purpose. It would hold `flask_app.py` only if the repo were private. | Production (copied over the volume on deploy) |
 | `scripts/` | Patch scripts for the website, plus Minecraft and server setup scripts. See [`scripts/README.md`](scripts/README.md). | Nothing until someone runs them. **Some are downloaded by URL from this branch, so don't rename or move them.** |
 | `buildfight/` | The Build Fight game: server module, client, tests, dev server. See [`buildfight/README.md`](buildfight/README.md). | Nothing until `scripts/buildfight_install.py` is run on the server |
+| `minecraft-plugins/` | Custom Minecraft server plugins (prebuilt jars + source + tests). See `minecraft-plugins/liquidity-guard/README.md`. | Nothing until a jar is copied to the server |
 | `minecraft-packs/` | X-ray resource packs (zips are prebuilt) and the scripts that build them | Nothing until copied to the site |
 | `mirror/`, `azure-mirror/` | Backup-address forwarders | Only those mirrors, when redeployed |
 
