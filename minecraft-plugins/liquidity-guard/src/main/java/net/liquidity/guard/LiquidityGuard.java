@@ -9,6 +9,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link LoginInventoryGuard}: a player's inventory is empty until they log in with AuthMe,
  *   so someone joining under their name can't see it.
  * - {@link CombatTag}: after PvP, teleport commands are blocked for a few seconds.
+ * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
  */
 public final class LiquidityGuard extends JavaPlugin {
 
@@ -22,9 +23,11 @@ public final class LiquidityGuard extends JavaPlugin {
         CombatTag combat = new CombatTag(this, getConfig().getConfigurationSection("combat"));
         Bukkit.getPluginManager().registerEvents(inventoryGuard, this);
         Bukkit.getPluginManager().registerEvents(combat, this);
+        Bukkit.getPluginManager().registerEvents(new RelogState(this, getDataFolder(), getLogger(),
+                p -> AuthMeApi.getInstance().isAuthenticated(p)), this);
         inventoryGuard.start();
         combat.start();
-        getLogger().info("Login inventory guard and combat tag enabled.");
+        getLogger().info("Login inventory guard, combat tag and relog state enabled.");
     }
 
     @Override

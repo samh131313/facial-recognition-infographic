@@ -53,6 +53,10 @@ public final class GuardTest {
         boolean bypass;
         final List<String> messages = new ArrayList<>();
         final List<ItemStack> dropped = new ArrayList<>();
+        int fire, air = 300;
+        float fall;
+        boolean onGround = true, dead;
+        final Map<Integer, org.bukkit.potion.PotionEffect> effects = new HashMap<>();
         Player player;
         Fake(String name) { this.name = name; }
     }
@@ -106,6 +110,17 @@ public final class GuardTest {
                 case "getWorld": return world;
                 case "getLocation": return new Location(world, 0, 64, 0);
                 case "getServer": return Bukkit.getServer();
+                case "getFireTicks": return f.fire;
+                case "setFireTicks": f.fire = (Integer) a[0]; return null;
+                case "getRemainingAir": return f.air;
+                case "setRemainingAir": f.air = (Integer) a[0]; return null;
+                case "getMaximumAir": return 300;
+                case "getFallDistance": return f.fall;
+                case "setFallDistance": f.fall = (Float) a[0]; return null;
+                case "isOnGround": return f.onGround;
+                case "isDead": return f.dead;
+                case "getActivePotionEffects": return new ArrayList<>(f.effects.values());
+                case "addPotionEffect": { org.bukkit.potion.PotionEffect fx = (org.bukkit.potion.PotionEffect) a[0]; f.effects.put(fx.getType().getId(), fx); return true; }
                 case "hashCode": return f.id.hashCode();
                 case "equals": return pr == a[0];
                 case "toString": return "Fake(" + f.name + ")";
@@ -142,6 +157,10 @@ public final class GuardTest {
             }
         });
         Bukkit.setServer(s);
+    }
+
+    static void check(String what, boolean ok, String detail) {
+        check(what + (ok ? "" : " (" + detail + ")"), ok);
     }
 
     static void check(String what, boolean ok) {
@@ -337,6 +356,20 @@ public final class GuardTest {
         ct.onCommand(opc);
         check("bypass permission is never tagged", !opc.isCancelled());
 
+        Fake ko1 = new Fake("Obby1"); make(ko1);
+        Fake ko2 = new Fake("Obby2"); make(ko2);
+        ct.onHit(new EntityDamageByEntityEvent(ko1.player, ko2.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 0.0));
+        PlayerCommandPreprocessEvent kb = new PlayerCommandPreprocessEvent(ko2.player, "/spawn");
+        ct.onCommand(kb);
+        check("knockback-only hits (0 damage, e.g. the obby) don't start combat", !kb.isCancelled() && ko1.messages.isEmpty());
+        boolean escapesBlocked = true;
+        for (String cmd : new String[]{"/logout", "/authme:logout", "/suicide", "/essentials:suicide", "/esuicide"}) {
+            PlayerCommandPreprocessEvent ev = new PlayerCommandPreprocessEvent(y.player, cmd);
+            ct.onCommand(ev);
+            if (!ev.isCancelled()) { escapesBlocked = false; System.out.println("    not blocked: " + cmd); }
+        }
+        check("/logout and /suicide are blocked in combat", escapesBlocked);
+        check("combat lasts 10 seconds by default", y.messages.stream().anyMatch(msg -> msg.contains("10s")));
         ct.onDeath(new PlayerDeathEvent(y.player, new ArrayList<>(), 0, ""));
         PlayerCommandPreprocessEvent dead = new PlayerCommandPreprocessEvent(y.player, "/home");
         ct.onCommand(dead);
@@ -349,6 +382,60 @@ public final class GuardTest {
         ct.onCommand(later);
         check("after the timer runs out, teleports work again", !later.isCancelled());
         check("and the player is told they're out of combat", x.messages.size() == 1 && x.messages.get(0).contains("out of combat"));
+
+        System.out.println("Relog state");
+        for (int[] pt : new int[][]{{19, 0}, {1, 0}}) {
+            final int id = pt[0];
+            if (org.bukkit.potion.PotionEffectType.getById(id) == null) {
+                org.bukkit.potion.PotionEffectType.registerPotionEffectType(new org.bukkit.potion.PotionEffectType(id) {
+                    public double getDurationModifier() { return 1; }
+                    public String getName() { return id == 19 ? "POISON" : "SPEED"; }
+                    public boolean isInstant() { return false; }
+                    public org.bukkit.Color getColor() { return org.bukkit.Color.GREEN; }
+                });
+            }
+        }
+        Set<UUID> online = new HashSet<>();
+        RelogState rs = new RelogState(null, dir, Logger.getLogger("relog"), p -> online.contains(p.getUniqueId()));
+        Fake burn = new Fake("Burner"); make(burn); online.add(burn.id);
+        burn.fire = 160; burn.air = 40; burn.fall = 18f; burn.onGround = false;
+        burn.effects.put(19, new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.getById(19), 400, 1, false, true));
+        rs.onQuit(new PlayerQuitEvent(burn.player, ""));
+        check("leaving while burning/drowning/falling/poisoned saves that state", rs.file(burn.id).exists());
+        // AuthMe's login screen: moved to spawn, fire burned out, air refilled, fall reset, effects ticked down.
+        burn.fire = 0; burn.air = 300; burn.fall = 0f; burn.effects.put(19, new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.getById(19), 20, 1, false, true));
+        burn.onGround = false; // AuthMe put them back mid-air where they left
+        rs.onLogin(new LoginEvent(burn.player));
+        check("after login they're still on fire", burn.fire == 160, String.valueOf(burn.fire));
+        check("...still short on air", burn.air == 40, String.valueOf(burn.air));
+        check("...and their fall continues (18 blocks so far)", Math.abs(burn.fall - 18f) < 0.01, String.valueOf(burn.fall));
+        org.bukkit.potion.PotionEffect poison = burn.effects.get(19);
+        check("...and poison is back at its full remaining time", poison != null && poison.getDuration() == 400 && poison.getAmplifier() == 1);
+        check("the saved state is used only once", !rs.file(burn.id).exists());
+        burn.fire = 0; rs.onLogin(new LoginEvent(burn.player));
+        check("logging in again doesn't re-apply it", burn.fire == 0);
+
+        Fake calm = new Fake("Calm"); make(calm); online.add(calm.id);
+        rs.onQuit(new PlayerQuitEvent(calm.player, ""));
+        check("nothing is saved for a normal logout", !rs.file(calm.id).exists());
+
+        Fake ground = new Fake("Grounded"); make(ground); online.add(ground.id);
+        ground.fall = 9f; ground.onGround = false; rs.onQuit(new PlayerQuitEvent(ground.player, ""));
+        ground.fall = 0f; ground.onGround = true; rs.onLogin(new LoginEvent(ground.player));
+        check("a fall isn't applied if they're standing on the ground after login", ground.fall == 0f);
+
+        Fake guest = new Fake("NotLoggedIn"); make(guest);
+        guest.fire = 100; rs.onQuit(new PlayerQuitEvent(guest.player, ""));
+        check("leaving from the login screen saves nothing (that state isn't real)", !rs.file(guest.id).exists());
+
+        Fake corpse = new Fake("Dead"); make(corpse); online.add(corpse.id);
+        corpse.fire = 100; corpse.dead = true; rs.onQuit(new PlayerQuitEvent(corpse.player, ""));
+        check("leaving while dead saves nothing", !rs.file(corpse.id).exists());
+
+        Fake water = new Fake("Diver"); make(water); online.add(water.id);
+        water.air = 10; rs.onQuit(new PlayerQuitEvent(water.player, ""));
+        water.air = 120; rs.onLogin(new LoginEvent(water.player));
+        check("air is only ever lowered, never raised", water.air == 10);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");

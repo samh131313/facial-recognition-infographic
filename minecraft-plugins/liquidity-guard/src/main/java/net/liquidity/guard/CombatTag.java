@@ -44,7 +44,7 @@ final class CombatTag implements Listener {
     /** cfg is the "combat" section of config.yml. */
     CombatTag(Plugin plugin, ConfigurationSection cfg) {
         this.plugin = plugin;
-        int seconds = Math.max(1, cfg.getInt("seconds", 15));
+        int seconds = Math.max(1, cfg.getInt("seconds", 10));
         this.millis = seconds * 1000L;
         for (String c : cfg.getStringList("blocked-commands")) {
             blocked.add(c.toLowerCase(Locale.ROOT).replaceFirst("^/", ""));
@@ -89,6 +89,10 @@ final class CombatTag implements Listener {
         Player victim = (Player) e.getEntity();
         Player attacker = playerBehind(e.getDamager());
         if (attacker == null || attacker.equals(victim)) {
+            return;
+        }
+        // Knockback-only hits (e.g. Resistance V in the spawn obby) aren't combat.
+        if (e.getFinalDamage() <= 0) {
             return;
         }
         tag(victim);

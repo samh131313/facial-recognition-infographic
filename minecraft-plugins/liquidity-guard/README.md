@@ -10,19 +10,30 @@ offhand) is empty, so someone joining under their name can't see it.
 - After a crash, the `held/` file is used on the next login.
 - No packets are touched, so it's safe with ViaRewind and Eaglercraft (unlike AuthMe + ProtocolLib).
 
-**Combat tag.** A player-vs-player hit (melee or projectile) puts both players in combat for
-`combat.seconds` (15). While in combat:
-- The commands in `config.yml` (`/spawn`, `/home`, `/tpa`, `/tpr`, `/back`, `/warp`, …) are refused, including `plugin:` forms.
+**Combat tag.** A player-vs-player hit (melee or projectile) that does damage puts both players in
+combat for `combat.seconds` (10). Knockback-only hits (like Resistance V in the spawn obby) don't count. While in combat:
+- The commands in `config.yml` (`/spawn`, `/home`, `/tpa`, `/tpr`, `/back`, `/warp`, …, plus `/logout` and `/suicide`) are refused, including `plugin:` forms.
 - Any teleport started by a command is cancelled. That catches Essentials warmups that finish mid-fight.
 - Ender pearls, portals, respawning and plugin teleports still work.
 
 Combat ends on death or when the timer runs out. Permission `liquidityguard.combat.bypass` is off by default, even for ops.
 
+**Relog state.** Logging out doesn't escape burning, drowning, a fall or a potion effect.
+- Vanilla saves these, but AuthMe's login screen undoes them: it moves you to spawn, makes you immune and refills your air.
+- So they're saved when a logged-in player leaves (`relog/<uuid>.yml`) and put back 5 ticks after their next login:
+  - fire time,
+  - air (only ever lowered),
+  - fall distance (only if they're back in the air),
+  - potion effects at their remaining time.
+- Each save is used once.
+
+Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
+
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 34 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 49 checks. They haven't been run on a live server.
 
 ## Install / remove
 

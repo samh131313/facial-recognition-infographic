@@ -1,8 +1,9 @@
 # LiquidityGuard settings. After editing, restart the server (no reload command).
+# Upgrading the plugin doesn't rewrite this file: delete it to get the new defaults.
 
 combat:
   # Seconds a player stays "in combat" after hitting or being hit by another player.
-  seconds: 15
+  seconds: 10
   # Commands blocked while in combat. Matching ignores case, the leading slash and any
   # "plugin:" prefix, so "tpa" also blocks "/essentials:tpa".
   # Any teleport started by a command (cause COMMAND) is blocked too, even if its command
@@ -59,7 +60,11 @@ combat:
     - eworld
     - hub
     - lobby
+    # Escapes that aren't teleports: AuthMe /logout makes you immune, /suicide denies the kill.
+    - logout
+    - suicide
+    - esuicide
   messages:
     tagged: "&cYou're in combat! Teleports are blocked for {seconds}s."
-    blocked: "&cYou can't teleport during combat ({left}s left)."
+    blocked: "&cYou can't do that during combat ({left}s left)."
     expired: "&aYou're out of combat."
