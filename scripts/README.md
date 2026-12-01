@@ -53,6 +53,7 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | 13 | `notify_apps_fix.py` | `.bak-notifyapps` | Notifications and pop-ups while an app is open inside the chat |
 | 14 | `relay_lockdown.py` | `.bak-relaylock` | Only the site's own Minecraft pages may use `/eagler-relay` |
 | 15 | `buildfight_install.py` | `.bak-buildfight` | Installs or updates Build Fight. It copies the folder and adds the routes, WebSocket and sidebar link. Its arguments are the `buildfight/` folder and the site folder. See `buildfight/README.md`. |
+| 16 | `chat_polish_v8.py` | `.bak-polish8` | Global AI always shown as "AI" (one colour); private per-viewer nicknames; per-user GIF favorites (files in `/data/mysite/gif_favorites/`); cloak tab uses an embedded Canvas icon |
 
 ## 2. Server setup (run on the VPS host as root)
 
