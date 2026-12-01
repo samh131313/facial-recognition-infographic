@@ -10,8 +10,9 @@
 * Cloak: the about:blank tab shows the Canvas icon as an embedded image, so it can't fall back.
 
 Run inside the app container:  python /tmp/chat_polish_v8.py   then: docker restart liquidity_web
-Safe to re-run (replaces its own section). Backup: flask_app.py.bak-polish8
+Safe to re-run (replaces its own section). Backup: flask_app.py.bak-polish8 (made once, before the first run)
 """
+import os
 import py_compile
 import shutil
 import sys
@@ -256,7 +257,7 @@ _V8_JS = r'''
   },true);
   document.addEventListener('scroll',()=>{v8ChatStar.hidden=true;},true);
   v8ChatStar.onclick=async()=>{if(!v8Target)return;try{await v8Favorite(v8MediaId(v8Target.src),v8Target.alt||'GIF');}catch(e){toast(e.message);}v8ChatStar.hidden=true;};
-  const v8Style=element('style');v8Style.textContent='.v8-nick-box{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.v8-nick-note{font-size:12px;color:var(--ink-faint,#8a919c);margin:4px 0;width:100%}.v8-fav-section{margin:4px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line,#2a2e35)}.v8-fav-section h3{margin:0 0 4px;font-size:14px}.v8-chat-star{position:fixed;z-index:50;width:28px;height:28px;border-radius:50%;border:1px solid var(--line,#2a2e35);background:rgba(15,17,20,.85);color:#f5c542;font-size:15px;cursor:pointer}';document.head.append(v8Style);
+  const v8Style=element('style');v8Style.textContent='.v8-nick-box{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.v8-nick-note{font-size:12px;color:var(--ink-faint,#8a919c);margin:4px 0;width:100%}.v8-fav-section{margin:4px 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line,#2a2e35)}.v8-fav-section h3{margin:0 0 4px;font-size:14px}#streamInner img.chat-media{max-width:min(340px,100%);max-height:300px}.v8-chat-star{position:fixed;z-index:50;width:28px;height:28px;border-radius:50%;border:1px solid var(--line,#2a2e35);background:rgba(15,17,20,.85);color:#f5c542;font-size:15px;cursor:pointer}';document.head.append(v8Style);
 
   /* Cloak: embed the Canvas icon so an about:blank tab can't fall back to another icon. */
   if(window.__liquidityCloaked){fetch('/canvas-tab.ico').then(r=>r.blob()).then(b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b);})).then(url=>{document.querySelectorAll('link[rel~="icon"]').forEach(n=>n.remove());const l=document.createElement('link');l.rel='icon';l.type='image/x-icon';l.href=url;document.head.append(l);if(document.title!=='Dashboard')document.title='Dashboard';}).catch(()=>{});}
@@ -289,7 +290,8 @@ def main():
             sys.exit('expected code not found (' + needle + '). Nothing changed.')
     if s == orig:
         print('already up to date'); return
-    shutil.copy2(APP, APP + '.bak-polish8')
+    if not os.path.exists(APP + '.bak-polish8'):  # keep the pre-v8 file as the undo point
+        shutil.copy2(APP, APP + '.bak-polish8')
     open(APP + '.tmp', 'w', encoding='utf-8').write(s)
     py_compile.compile(APP + '.tmp', doraise=True)
     shutil.move(APP + '.tmp', APP)
