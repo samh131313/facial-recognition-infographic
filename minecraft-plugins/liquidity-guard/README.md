@@ -32,13 +32,20 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Everyone can sprint. The client only allows sprinting above food 6, so a player below that is shown 7 while inside.
 - Their real hunger is put back when they leave, log out or the plugin stops. Exhaustion is held at 0 inside.
 
+**Safe /tpr.** Replaces EssentialsX's random teleport (`/tpr`, `/rtp`, `/wild` and their `e`/`essentials:` forms).
+- Lands only in the overworld, 1,000–5,000 blocks from spawn.
+- Always on a solid block with two free blocks above it.
+- Never in or on water, lava, leaves, cactus, magma, ice or cobwebs, and never inside the ground.
+- Tries up to 12 spots, then says so instead of landing somewhere bad.
+- Keeps a 5-second stand-still warmup and a 30-second cooldown, needs `essentials.tpr`, and the combat tag still blocks it.
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 62 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 77 checks. They haven't been run on a live server.
 
 ## Install / remove
 

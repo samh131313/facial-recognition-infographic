@@ -9,6 +9,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link LoginInventoryGuard}: a player's inventory is empty until they log in with AuthMe,
  *   so someone joining under their name can't see it.
  * - {@link CombatTag}: after PvP, teleport commands are blocked for a few seconds.
+ * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
  * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
  */
@@ -27,12 +28,13 @@ public final class LiquidityGuard extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(combat, this);
         Bukkit.getPluginManager().registerEvents(new RelogState(this, getDataFolder(), getLogger(),
                 p -> AuthMeApi.getInstance().isAuthenticated(p)), this);
+        Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
         spawnZone.start();
         inventoryGuard.start();
         combat.start();
-        getLogger().info("Login inventory guard, combat tag, relog state and spawn zone enabled.");
+        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone and safe /tpr enabled.");
     }
 
     @Override

@@ -51,6 +51,8 @@ public final class GuardTest {
         ItemStack[] slots = new ItemStack[41];
         boolean online = true;
         boolean bypass;
+        final Set<String> perms = new HashSet<>();
+        Location teleportedTo;
         final List<String> messages = new ArrayList<>();
         final List<ItemStack> dropped = new ArrayList<>();
         int fire, air = 300, food = 20;
@@ -110,7 +112,9 @@ public final class GuardTest {
                 case "isOnline": return f.online;
                 case "updateInventory": return null;
                 case "sendMessage": f.messages.add(String.valueOf(a[0])); return null;
-                case "hasPermission": return f.bypass && CombatTag.BYPASS.equals(a[0]);
+                case "hasPermission": return (f.bypass && CombatTag.BYPASS.equals(a[0])) || f.perms.contains(String.valueOf(a[0]));
+                case "teleport": f.teleportedTo = (Location) a[0]; return true;
+                case "getHealth": return 20.0;
                 case "getWorld": return world;
                 case "getLocation": return new Location(world, f.x, f.y, f.z);
                 case "getFoodLevel": return f.food;
@@ -140,6 +144,39 @@ public final class GuardTest {
         return p;
     }
 
+    /** Fake overworld for random teleport: column type decided by x (see terrain()). */
+    static World TERRAIN_WORLD;
+    static java.util.function.IntFunction<Material[]> TERRAIN; // x -> {ground, feet, head} at the surface
+
+    static World makeTerrain() {
+        World[] self = new World[1];
+        self[0] = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
+            switch (m.getName()) {
+                case "getName": return "world";
+                case "getHighestBlockYAt": return 70;
+                case "getBlockAt": {
+                    int x = (Integer) a[0], y = (Integer) a[1];
+                    Material[] col = TERRAIN.apply(x);
+                    Material type = y <= 68 ? Material.STONE : y == 69 ? col[0] : y == 70 ? col[1] : y == 71 ? col[2] : Material.AIR;
+                    return Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{org.bukkit.block.Block.class}, (bp, bm, ba) -> {
+                        switch (bm.getName()) {
+                            case "getType": return type;
+                            case "getY": return y;
+                            case "hashCode": return y;
+                            case "equals": return bp == ba[0];
+                            default: throw new UnsupportedOperationException("block." + bm.getName());
+                        }
+                    });
+                }
+                case "hashCode": return 5;
+                case "toString": return "TerrainWorld";
+                case "equals": return pr == a[0];
+                default: throw new UnsupportedOperationException("terrainWorld." + m.getName());
+            }
+        });
+        return self[0];
+    }
+
     static void installServer() {
         org.bukkit.inventory.ItemFactory items = (org.bukkit.inventory.ItemFactory) Proxy.newProxyInstance(
                 GuardTest.class.getClassLoader(), new Class[]{org.bukkit.inventory.ItemFactory.class}, (pr, m, a) -> {
@@ -158,6 +195,7 @@ public final class GuardTest {
                 case "isPrimaryThread": return true;
                 case "getItemFactory": return items;
                 case "getOnlinePlayers": return new ArrayList<>(ONLINE.values());
+                case "getWorld": return TERRAIN_WORLD;
                 case "getPlayer": return a[0] instanceof UUID ? ONLINE.get(a[0]) : null;
                 case "hashCode": return 7;
                 case "equals": return pr == a[0];
@@ -485,6 +523,61 @@ public final class GuardTest {
         dies.food = 2; dies.x = 49; dies.y = 70; dies.z = -134; zone.update(dies.player);
         zone.onDeath(new PlayerDeathEvent(dies.player, new ArrayList<>(), 0, ""));
         check("dying inside forgets the stored hunger (respawn is full anyway)", zone.realFood(dies.player) == null);
+
+        System.out.println("Safe random teleport");
+        check("solid grass with air above is safe", RandomTeleport.safe(Material.GRASS, Material.AIR, Material.AIR));
+        check("tall grass at the feet is fine", RandomTeleport.safe(Material.DIRT, Material.LONG_GRASS, Material.AIR));
+        check("water is never a landing spot", !RandomTeleport.safe(Material.STATIONARY_WATER, Material.AIR, Material.AIR)
+                && !RandomTeleport.safe(Material.SAND, Material.STATIONARY_WATER, Material.AIR));
+        check("lava, leaves, cactus, magma and ice are rejected", !RandomTeleport.safe(Material.STATIONARY_LAVA, Material.AIR, Material.AIR)
+                && !RandomTeleport.safe(Material.LEAVES, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.CACTUS, Material.AIR, Material.AIR)
+                && !RandomTeleport.safe(Material.MAGMA, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.ICE, Material.AIR, Material.AIR));
+        check("never inside the ground (solid block at feet or head)", !RandomTeleport.safe(Material.STONE, Material.STONE, Material.AIR)
+                && !RandomTeleport.safe(Material.STONE, Material.AIR, Material.DIRT));
+        TERRAIN_WORLD = makeTerrain();
+        YamlConfiguration tpCfg = new YamlConfiguration();
+        tpCfg.set("min-range", 1000); tpCfg.set("max-range", 5000); tpCfg.set("warmup-seconds", 0); tpCfg.set("cooldown-seconds", 30); tpCfg.set("tries", 40);
+        RandomTeleport rtp = new RandomTeleport(null, tpCfg, new java.util.Random(42));
+        boolean inRange = true;
+        for (int i = 0; i < 500; i++) {
+            int[] xz = rtp.pick();
+            double dist = Math.hypot(xz[0] - 49, xz[1] + 134);
+            if (dist < 998 || dist > 5002) { inRange = false; break; }
+        }
+        check("random spots are 1,000-5,000 blocks from spawn", inRange);
+        // Mostly ocean: only x divisible by 7 is land. The search must skip all the water.
+        TERRAIN = cx -> Math.floorMod(cx, 7) == 0 ? new Material[]{Material.GRASS, Material.AIR, Material.AIR}
+                : new Material[]{Material.STATIONARY_WATER, Material.AIR, Material.AIR};
+        Location spot = rtp.find(TERRAIN_WORLD);
+        check("in a mostly-ocean area it still finds dry land", spot != null && Math.floorMod(spot.getBlockX(), 7) == 0 && spot.getBlockY() == 70,
+                String.valueOf(spot));
+        TERRAIN = cx -> new Material[]{Material.STATIONARY_WATER, Material.AIR, Material.AIR};
+        check("if there's no land anywhere it gives up instead of dropping you in water", rtp.find(TERRAIN_WORLD) == null);
+        TERRAIN = cx -> new Material[]{Material.DIRT, Material.LONG_GRASS, Material.AIR};
+        Location grassy = rtp.find(TERRAIN_WORLD);
+        check("lands on top of the ground, centered on the block", grassy != null && grassy.getBlockY() == 70 && Math.abs(grassy.getX() % 1) == 0.5);
+        Fake roamer = new Fake("Roamer"); make(roamer); roamer.perms.add("essentials.tpr");
+        PlayerCommandPreprocessEvent tpr = new PlayerCommandPreprocessEvent(roamer.player, "/tpr");
+        rtp.onCommand(tpr);
+        check("/tpr is handled here (Essentials' version never runs)", tpr.isCancelled());
+        check("...and teleports to the safe spot", roamer.teleportedTo != null && roamer.teleportedTo.getBlockY() == 70);
+        roamer.teleportedTo = null; roamer.messages.clear();
+        rtp.onCommand(new PlayerCommandPreprocessEvent(roamer.player, "/essentials:rtp"));
+        check("30-second cooldown applies (any alias)", roamer.teleportedTo == null && roamer.messages.stream().anyMatch(msg -> msg.contains("cooldown")));
+        Fake noperm = new Fake("NoPerm"); make(noperm);
+        PlayerCommandPreprocessEvent np = new PlayerCommandPreprocessEvent(noperm.player, "/wild");
+        rtp.onCommand(np);
+        check("needs the essentials.tpr permission", np.isCancelled() && noperm.teleportedTo == null);
+        Fake fighter = new Fake("Fighter"); make(fighter); fighter.perms.add("essentials.tpr");
+        Fake foe = new Fake("Foe"); make(foe);
+        ct.onHit(new EntityDamageByEntityEvent(foe.player, fighter.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 3.0));
+        PlayerCommandPreprocessEvent ftp = new PlayerCommandPreprocessEvent(fighter.player, "/tpr");
+        ct.onCommand(ftp);
+        if (!ftp.isCancelled()) rtp.onCommand(ftp);
+        check("still blocked during combat", ftp.isCancelled() && fighter.teleportedTo == null);
+        PlayerCommandPreprocessEvent other = new PlayerCommandPreprocessEvent(roamer.player, "/tpa Bob");
+        rtp.onCommand(other);
+        check("other commands are left alone", !other.isCancelled());
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
