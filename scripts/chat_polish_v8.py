@@ -251,8 +251,8 @@ _V8_JS = r'''
   const v8ChatStar=element('button','★','v8-chat-star');v8ChatStar.type='button';v8ChatStar.title='Save to your favorite GIFs';v8ChatStar.hidden=true;document.body.append(v8ChatStar);
   let v8Target=null;
   document.addEventListener('mouseover',event=>{
-    const img=event.target.closest?.('#streamInner .msg img');
-    if(img&&v8MediaId(img.src)){v8Target=img;const r=img.getBoundingClientRect();v8ChatStar.style.left=(r.right-34)+'px';v8ChatStar.style.top=(r.top+6)+'px';v8ChatStar.hidden=false;}
+    const img=event.target.closest?.('#streamInner .msg img.chat-media');
+    if(img&&v8MediaId(img.src)&&img.getBoundingClientRect().width>=48){v8Target=img;const r=img.getBoundingClientRect();v8ChatStar.style.left=(r.right-34)+'px';v8ChatStar.style.top=(r.top+6)+'px';v8ChatStar.hidden=false;}
     else if(event.target!==v8ChatStar)v8ChatStar.hidden=true;
   },true);
   document.addEventListener('scroll',()=>{v8ChatStar.hidden=true;},true);
