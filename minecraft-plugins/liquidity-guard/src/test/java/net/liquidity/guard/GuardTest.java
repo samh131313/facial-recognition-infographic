@@ -595,6 +595,53 @@ public final class GuardTest {
         rtp.onCommand(other);
         check("other commands are left alone", !other.isCancelled());
 
+        System.out.println("Changelog");
+        File cdir = Files.createTempDirectory("lchange").toFile();
+        Files.copy(GuardTest.class.getResourceAsStream("/changelog.json"), new File(cdir, "changelog.json").toPath());
+        Set<UUID> veterans = new HashSet<>();
+        Changelog cl = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
+        check("the drafted changelog.json loads (version 1, 11 changes)", cl.latest() == 1);
+        UUID vet = UUID.randomUUID(); veterans.add(vet);
+        java.net.InetAddress ip = java.net.InetAddress.getLoopbackAddress();
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent first = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
+        cl.onPreLogin(first);
+        String shown = first.getKickMessage();
+        check("a returning player sees the notes before loading in", first.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER);
+        check("...with the title, date and first changes", shown.contains("Safer teleports") && shown.contains("December 1, 2026") && shown.contains("/tpr always lands on safe ground"));
+        check("...and how to continue + where to see everything", shown.contains("Back to server list") && shown.contains("SMP updates") && shown.contains("Full details on the website"));
+        int lines = shown.split("\n").length;
+        check("the screen stays short enough to fit (" + lines + " lines)", lines <= 14);
+        int widest = 0; for (String ln : shown.replaceAll("\u00a7.", "").split("\n")) widest = Math.max(widest, ln.length());
+        check("in-game lines are short (longest " + widest + " chars)", widest <= 72);
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent again = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
+        cl.onPreLogin(again);
+        check("joining again goes straight in (shown only once)", again.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED);
+        UUID rookie = UUID.randomUUID();
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent fresh = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("New", ip, rookie);
+        cl.onPreLogin(fresh);
+        check("brand-new players aren't shown old notes", fresh.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED && cl.seenVersion(rookie) == 1);
+        UUID banned = UUID.randomUUID(); veterans.add(banned);
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent ban = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Banned", ip, banned);
+        ban.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "banned");
+        cl.onPreLogin(ban);
+        check("a refused join (ban, full server) doesn't use up the notes", ban.getKickMessage().equals("banned") && cl.seenVersion(banned) == 0);
+        // Publish version 2: the veteran sees only the new notes; seen-state survives a restart.
+        Files.write(new File(cdir, "changelog.json").toPath(), ("{\"entries\":[{\"version\":2,\"date\":\"2026-12-08\",\"title\":\"Winter update\",\"changes\":[\"Snow everywhere\"]},"
+                + "{\"version\":1,\"date\":\"2026-12-01\",\"title\":\"Safer teleports\",\"changes\":[\"x\"]}]}").getBytes(StandardCharsets.UTF_8));
+        Changelog restarted = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent v2 = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
+        restarted.onPreLogin(v2);
+        check("a new update is shown once more after a restart", v2.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER
+                && v2.getKickMessage().contains("Winter update") && !v2.getKickMessage().contains("Safer teleports"));
+        UUID away = UUID.randomUUID(); veterans.add(away);
+        org.bukkit.event.player.AsyncPlayerPreLoginEvent missed = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Away", ip, away);
+        restarted.onPreLogin(missed);
+        check("someone who missed several updates sees them all, newest first", missed.getKickMessage().indexOf("Winter update") < missed.getKickMessage().indexOf("Safer teleports")
+                && missed.getKickMessage().contains("Safer teleports"));
+        Files.write(new File(cdir, "changelog.json").toPath(), "{ not json".getBytes(StandardCharsets.UTF_8));
+        restarted.reload();
+        check("a broken changelog.json keeps the previous notes", restarted.latest() == 2);
+
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);

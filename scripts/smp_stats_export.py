@@ -5,6 +5,9 @@ Reads world/stats/<uuid>.json, world/advancements/<uuid>.json and usercache.json
 compact JSON and copies it into the website container (/data/mysite/smp_stats.json).
 No passwords, IPs or coordinates are included.
 
+Update notes: plugins/LiquidityGuard/changelog.json is copied into the same JSON (as "changelog"), for the
+website's "SMP updates" page. Only version, date, title and changes are copied.
+
 Manual corrections: an optional JSON file (MC_STATS_ADJUST, default
 /var/lib/liquidity/smp_stats_adjust.json) adds offsets to the website numbers only; the game's
 own stats files are never changed. Keys are player names (any case) or UUIDs, e.g.
@@ -21,6 +24,7 @@ SRV = os.environ.get('MC_DIR', '/opt/minecraft/server')
 OUT = os.environ.get('MC_STATS_OUT', '/var/lib/liquidity/smp_stats.json')
 DRY = os.environ.get('MC_DRYRUN') == '1'
 ADJUST = os.environ.get('MC_STATS_ADJUST', '/var/lib/liquidity/smp_stats_adjust.json')
+CHANGELOG = os.environ.get('MC_CHANGELOG', os.path.join(SRV, 'plugins', 'LiquidityGuard', 'changelog.json'))
 
 MOVE = ('walkOneCm', 'sprintOneCm', 'crouchOneCm', 'swimOneCm', 'flyOneCm', 'climbOneCm',
         'fallOneCm', 'diveOneCm', 'boatOneCm', 'horseOneCm', 'pigOneCm', 'minecartOneCm',
@@ -98,6 +102,24 @@ def apply_adjustments(p, uuid, adj):
                 p[field] = max(0, p[field] + delta)
 
 
+def load_changelog():
+    try:
+        raw = json.load(open(CHANGELOG, encoding='utf-8'))
+    except FileNotFoundError:
+        return []
+    except Exception as e:
+        print('changelog ignored:', e)
+        return []
+    out = []
+    for e in raw.get('entries', []) if isinstance(raw, dict) else []:
+        if not isinstance(e, dict) or not isinstance(e.get('version'), int):
+            continue
+        out.append({'version': e['version'], 'date': str(e.get('date', ''))[:20], 'title': str(e.get('title', ''))[:200],
+                    'changes': [str(c)[:500] for c in e.get('changes', []) if isinstance(c, (str, int, float))][:60]})
+    out.sort(key=lambda e: -e['version'])
+    return out
+
+
 def main():
     adj = load_adjustments()
     names = {}
@@ -126,7 +148,7 @@ def main():
         apply_adjustments(s, u, adj)
         players.append(s)
     players.sort(key=lambda p: -p['playtime_min'])
-    data = {'updated': int(time.time()), 'players': players}
+    data = {'updated': int(time.time()), 'players': players, 'changelog': load_changelog()}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT + '.tmp', 'w') as fh:
         json.dump(data, fh, separators=(',', ':'))

@@ -39,13 +39,29 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Tries up to 12 spots, then says so instead of landing somewhere bad.
 - Keeps a 5-second stand-still warmup and a 30-second cooldown, needs `essentials.tpr`, and the combat tag still blocks it.
 
+**Changelog.** Update notes in `plugins/LiquidityGuard/changelog.json` (an example ships in the jar).
+- The first time a returning player joins after a new `version`, the join becomes the disconnect screen
+  showing the notes. There's no world behind it and AuthMe's timer hasn't started.
+- They press "Back to server list" and join again normally. Once per version.
+- Brand-new players skip it.
+- The screen uses `highlights` (short lines); the website's SMP updates page shows the full `changes`.
+- `/changelog` (aliases `/updates`, `/whatsnew`) shows the latest in chat. Ops can run `/changelog reload`.
+- Who has seen what is in `changelog-seen.yml`, which stays on the server.
+
+**Posting an update:**
+1. Add a new entry at the top of `changelog.json`, with `version` one higher than the last.
+2. Fill in `date`, `title`, 4–6 short `highlights` and the full `changes`. Server-wide changes only.
+3. Restart the server, or run `/changelog reload`.
+
+The website picks it up within 5 minutes.
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 81 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 93 checks. They haven't been run on a live server.
 
 ## Install / remove
 

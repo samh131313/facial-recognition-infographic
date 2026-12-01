@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "version": 1,
+      "date": "2026-12-01",
+      "title": "Safer teleports, fairer fights and a better spawn",
+      "highlights": [
+        "/tpr always lands on safe ground, 1k-15k blocks out",
+        "No /spawn, /home, /tpa or /tpr for 10s after a hit",
+        "Logging out no longer puts out fire or stops a fall",
+        "Spawn obby: knockback-only, no hunger loss, always sprint",
+        "Your inventory stays hidden until you log in",
+        "You now have 30 seconds to log in"
+      ],
+      "changes": [
+        "/tpr now always lands you on solid ground, never in water or stuck inside blocks. It goes 1,000 to 15,000 blocks out in any direction, and treetops count.",
+        "Fights: after a real hit, /spawn, /home, /tpa, /tpr, /back, /warp, /logout and /suicide are blocked for 10 seconds.",
+        "Logging out mid-trouble doesn't save you anymore: fire, falls, drowning and potion effects carry on after you log back in.",
+        "Spawn obby: fights are knockback-only, your hunger doesn't drop, and you can always sprint.",
+        "Your inventory stays hidden until you log in, so nobody can peek at it by joining with your name.",
+        "Everyone joins in survival mode, and flying stays off after logging in.",
+        "/home and /spawn take you exactly where they were set.",
+        "Typing a wrong password too many times no longer locks out everyone on the same school network.",
+        "You now have 30 seconds to log in after joining.",
+        "Creepers, endermen, fire and explosions can't damage anything around spawn.",
+        "Protection after teleporting now lasts 2 seconds, so it can't be used for free hits."
+      ]
+    }
+  ]
+}
