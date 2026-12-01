@@ -29,16 +29,18 @@ import java.util.UUID;
 /**
  * A safe /tpr (also /rtp, /wild, ...) that replaces EssentialsX's random teleport.
  *
- * Lands only in the overworld, on a solid block, with two free blocks above it, never in or on
- * water, lava, leaves, cactus, fire, magma or cobwebs, and never inside the ground. Keeps a
+ * Lands only in the overworld, on a solid block (treetops and ice included), with two free blocks
+ * above it, never in or on water, lava, cactus, fire, magma or cobwebs, and never inside the ground.
+ * Spots are spread evenly over the whole ring, so far regions come up as often as near ones. Keeps a
  * stand-still warmup and a cooldown like Essentials, needs the same permission (essentials.tpr),
  * and the combat tag still blocks it (it runs after CombatTag's command check).
  */
 final class RandomTeleport implements Listener {
 
+    // Treetops (leaves) and ice are fine to stand on; these would hurt, trap or drop you.
     static final Set<Material> BAD_GROUND = EnumSet.of(Material.WATER, Material.STATIONARY_WATER, Material.LAVA,
-            Material.STATIONARY_LAVA, Material.LEAVES, Material.LEAVES_2, Material.CACTUS, Material.FIRE, Material.MAGMA,
-            Material.WEB, Material.ICE, Material.PACKED_ICE, Material.FROSTED_ICE, Material.BARRIER);
+            Material.STATIONARY_LAVA, Material.CACTUS, Material.FIRE, Material.MAGMA,
+            Material.WEB, Material.FROSTED_ICE, Material.BARRIER);
     static final Set<Material> BAD_SPACE = EnumSet.of(Material.WATER, Material.STATIONARY_WATER, Material.LAVA,
             Material.STATIONARY_LAVA, Material.FIRE, Material.WEB, Material.CACTUS, Material.PORTAL, Material.ENDER_PORTAL);
 
@@ -60,7 +62,7 @@ final class RandomTeleport implements Listener {
         this.centerX = cfg == null ? 49 : cfg.getInt("center-x", 49);
         this.centerZ = cfg == null ? -134 : cfg.getInt("center-z", -134);
         int lo = cfg == null ? 1000 : cfg.getInt("min-range", 1000);
-        int hi = cfg == null ? 5000 : cfg.getInt("max-range", 5000);
+        int hi = cfg == null ? 15000 : cfg.getInt("max-range", 15000);
         this.minRange = Math.max(0, Math.min(lo, hi));
         this.maxRange = Math.max(this.minRange + 1, Math.max(lo, hi));
         this.tries = cfg == null ? 12 : Math.max(1, Math.min(40, cfg.getInt("tries", 12)));
@@ -85,7 +87,9 @@ final class RandomTeleport implements Listener {
     /** A random x,z at least minRange and at most maxRange blocks from the center. */
     int[] pick() {
         double angle = random.nextDouble() * Math.PI * 2;
-        double dist = minRange + random.nextDouble() * (maxRange - minRange);
+        // Even over the ring's area (not its radius), so far-away regions are as likely as near ones.
+        double r2 = (double) minRange * minRange + random.nextDouble() * ((double) maxRange * maxRange - (double) minRange * minRange);
+        double dist = Math.sqrt(r2);
         return new int[]{(int) Math.floor(centerX + Math.cos(angle) * dist), (int) Math.floor(centerZ + Math.sin(angle) * dist)};
     }
 
@@ -196,6 +200,10 @@ final class RandomTeleport implements Listener {
         // COMMAND cause: the combat tag still cancels it if a fight started during the warmup.
         if (p.teleport(to, PlayerTeleportEvent.TeleportCause.COMMAND)) {
             p.sendMessage(ChatColor.GREEN + "Teleported to " + to.getBlockX() + ", " + to.getBlockY() + ", " + to.getBlockZ() + ".");
+            Material under = to.getWorld().getBlockAt(to.getBlockX(), to.getBlockY() - 1, to.getBlockZ()).getType();
+            if (under == Material.LEAVES || under == Material.LEAVES_2) {
+                p.sendMessage(ChatColor.YELLOW + "You landed on a treetop. Careful getting down!");
+            }
         } else {
             lastUse.remove(p.getUniqueId());
         }

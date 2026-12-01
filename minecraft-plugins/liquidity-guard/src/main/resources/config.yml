@@ -78,7 +78,8 @@ spawn-zone:
   max: [56, 126, -127]
   min-food-to-sprint: 7
 
-# Safe random teleport. Replaces EssentialsX's /tpr (and /rtp, /wild, ...). Overworld only, solid ground only.
+# Safe random teleport. Replaces EssentialsX's /tpr (and /rtp, /wild, ...). Overworld only; lands on solid
+# ground, treetops or ice, never in water/lava/cactus/magma or inside blocks. Spread evenly over the ring.
 # Uses the essentials.tpr permission. The combat tag still blocks it.
 random-teleport:
   enabled: true
@@ -86,7 +87,7 @@ random-teleport:
   center-x: 49
   center-z: -134
   min-range: 1000
-  max-range: 5000
+  max-range: 15000
   tries: 12
   warmup-seconds: 5
   cooldown-seconds: 30

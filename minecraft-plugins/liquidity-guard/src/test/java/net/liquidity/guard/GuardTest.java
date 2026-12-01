@@ -529,22 +529,35 @@ public final class GuardTest {
         check("tall grass at the feet is fine", RandomTeleport.safe(Material.DIRT, Material.LONG_GRASS, Material.AIR));
         check("water is never a landing spot", !RandomTeleport.safe(Material.STATIONARY_WATER, Material.AIR, Material.AIR)
                 && !RandomTeleport.safe(Material.SAND, Material.STATIONARY_WATER, Material.AIR));
-        check("lava, leaves, cactus, magma and ice are rejected", !RandomTeleport.safe(Material.STATIONARY_LAVA, Material.AIR, Material.AIR)
-                && !RandomTeleport.safe(Material.LEAVES, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.CACTUS, Material.AIR, Material.AIR)
-                && !RandomTeleport.safe(Material.MAGMA, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.ICE, Material.AIR, Material.AIR));
+        check("lava, cactus, magma, melting ice and cobwebs are rejected", !RandomTeleport.safe(Material.STATIONARY_LAVA, Material.AIR, Material.AIR)
+                && !RandomTeleport.safe(Material.CACTUS, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.MAGMA, Material.AIR, Material.AIR)
+                && !RandomTeleport.safe(Material.FROSTED_ICE, Material.AIR, Material.AIR) && !RandomTeleport.safe(Material.WEB, Material.AIR, Material.AIR));
+        check("treetops (both leaf types), ice and packed ice are allowed", RandomTeleport.safe(Material.LEAVES, Material.AIR, Material.AIR)
+                && RandomTeleport.safe(Material.LEAVES_2, Material.AIR, Material.AIR) && RandomTeleport.safe(Material.ICE, Material.AIR, Material.AIR)
+                && RandomTeleport.safe(Material.PACKED_ICE, Material.AIR, Material.AIR));
         check("never inside the ground (solid block at feet or head)", !RandomTeleport.safe(Material.STONE, Material.STONE, Material.AIR)
                 && !RandomTeleport.safe(Material.STONE, Material.AIR, Material.DIRT));
         TERRAIN_WORLD = makeTerrain();
         YamlConfiguration tpCfg = new YamlConfiguration();
-        tpCfg.set("min-range", 1000); tpCfg.set("max-range", 5000); tpCfg.set("warmup-seconds", 0); tpCfg.set("cooldown-seconds", 30); tpCfg.set("tries", 40);
+        tpCfg.set("min-range", 1000); tpCfg.set("max-range", 15000); tpCfg.set("warmup-seconds", 0); tpCfg.set("cooldown-seconds", 30); tpCfg.set("tries", 40);
         RandomTeleport rtp = new RandomTeleport(null, tpCfg, new java.util.Random(42));
         boolean inRange = true;
-        for (int i = 0; i < 500; i++) {
+        int far = 0, n = 4000;
+        int[] quadrant = new int[4];
+        for (int i = 0; i < n; i++) {
             int[] xz = rtp.pick();
             double dist = Math.hypot(xz[0] - 49, xz[1] + 134);
-            if (dist < 998 || dist > 5002) { inRange = false; break; }
+            if (dist < 998 || dist > 15002) { inRange = false; break; }
+            if (dist > 10000) far++;
+            quadrant[(xz[0] >= 49 ? 1 : 0) + (xz[1] >= -134 ? 2 : 0)]++;
         }
-        check("random spots are 1,000-5,000 blocks from spawn", inRange);
+        check("random spots are 1,000-15,000 blocks from spawn", inRange);
+        // Area beyond 10k is (15k^2-10k^2)/(15k^2-1k^2) = 55.8% of the ring; picking by radius would give ~36%.
+        double share = far / (double) n;
+        check("far regions come up as often as their area (about 56% beyond 10k)", share > 0.52 && share < 0.60, String.format("%.1f%%", share * 100));
+        boolean balanced = true;
+        for (int q : quadrant) if (q < n * 0.21 || q > n * 0.29) balanced = false;
+        check("all four directions are equally likely", balanced, java.util.Arrays.toString(quadrant));
         // Mostly ocean: only x divisible by 7 is land. The search must skip all the water.
         TERRAIN = cx -> Math.floorMod(cx, 7) == 0 ? new Material[]{Material.GRASS, Material.AIR, Material.AIR}
                 : new Material[]{Material.STATIONARY_WATER, Material.AIR, Material.AIR};
@@ -553,6 +566,9 @@ public final class GuardTest {
                 String.valueOf(spot));
         TERRAIN = cx -> new Material[]{Material.STATIONARY_WATER, Material.AIR, Material.AIR};
         check("if there's no land anywhere it gives up instead of dropping you in water", rtp.find(TERRAIN_WORLD) == null);
+        TERRAIN = cx -> new Material[]{Material.LEAVES, Material.AIR, Material.AIR};
+        Location tree = rtp.find(TERRAIN_WORLD);
+        check("a forest of treetops is a valid landing area", tree != null && tree.getBlockY() == 70);
         TERRAIN = cx -> new Material[]{Material.DIRT, Material.LONG_GRASS, Material.AIR};
         Location grassy = rtp.find(TERRAIN_WORLD);
         check("lands on top of the ground, centered on the block", grassy != null && grassy.getBlockY() == 70 && Math.abs(grassy.getX() % 1) == 0.5);
