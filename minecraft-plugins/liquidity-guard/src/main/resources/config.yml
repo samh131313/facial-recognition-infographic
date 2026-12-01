@@ -68,3 +68,12 @@ combat:
     tagged: "&cYou're in combat! Teleports are blocked for {seconds}s."
     blocked: "&cYou can't do that during combat ({left}s left)."
     expired: "&aYou're out of combat."
+
+# The spawn obby: hunger doesn't go down (and isn't refilled for free), and everyone can sprint.
+# Players below min-food-to-sprint are shown that much while inside; their real hunger comes back when they leave.
+spawn-zone:
+  enabled: true
+  world: world
+  min: [42, 62, -141]
+  max: [56, 126, -127]
+  min-food-to-sprint: 7

@@ -53,7 +53,10 @@ public final class GuardTest {
         boolean bypass;
         final List<String> messages = new ArrayList<>();
         final List<ItemStack> dropped = new ArrayList<>();
-        int fire, air = 300;
+        int fire, air = 300, food = 20;
+        float exhaustion;
+        double x = 0, y = 64, z = 0;
+        String worldName = "world";
         float fall;
         boolean onGround = true, dead;
         final Map<Integer, org.bukkit.potion.PotionEffect> effects = new HashMap<>();
@@ -94,6 +97,7 @@ public final class GuardTest {
                 });
         World world = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
             if (m.getName().equals("dropItemNaturally")) { f.dropped.add((ItemStack) a[1]); return null; }
+            if (m.getName().equals("getName")) return f.worldName;
             if (m.getName().equals("hashCode")) return 1;
             if (m.getName().equals("equals")) return pr == a[0];
             throw new UnsupportedOperationException("world." + m.getName());
@@ -108,7 +112,11 @@ public final class GuardTest {
                 case "sendMessage": f.messages.add(String.valueOf(a[0])); return null;
                 case "hasPermission": return f.bypass && CombatTag.BYPASS.equals(a[0]);
                 case "getWorld": return world;
-                case "getLocation": return new Location(world, 0, 64, 0);
+                case "getLocation": return new Location(world, f.x, f.y, f.z);
+                case "getFoodLevel": return f.food;
+                case "setFoodLevel": f.food = (Integer) a[0]; return null;
+                case "getExhaustion": return f.exhaustion;
+                case "setExhaustion": f.exhaustion = (Float) a[0]; return null;
                 case "getServer": return Bukkit.getServer();
                 case "getFireTicks": return f.fire;
                 case "setFireTicks": f.fire = (Integer) a[0]; return null;
@@ -436,6 +444,47 @@ public final class GuardTest {
         water.air = 10; rs.onQuit(new PlayerQuitEvent(water.player, ""));
         water.air = 120; rs.onLogin(new LoginEvent(water.player));
         check("air is only ever lowered, never raised", water.air == 10);
+
+        System.out.println("Spawn zone (obby): frozen hunger + sprint");
+        SpawnZone zone = new SpawnZone(null, cfg.getConfigurationSection("spawn-zone"));
+        Fake hungry = new Fake("Hungry"); make(hungry);
+        hungry.food = 3; hungry.x = 49.5; hungry.y = 68; hungry.z = -133.5;
+        zone.update(hungry.player);
+        check("entering with 1.5 drumsticks: shown 3.5 so they can sprint", hungry.food == 7, String.valueOf(hungry.food));
+        check("...their real hunger is remembered", Integer.valueOf(3).equals(zone.realFood(hungry.player)));
+        org.bukkit.event.entity.FoodLevelChangeEvent drop = new org.bukkit.event.entity.FoodLevelChangeEvent(hungry.player, 6);
+        zone.onFood(drop);
+        check("hunger can't go down inside", drop.isCancelled());
+        hungry.exhaustion = 3.5f; zone.update(hungry.player);
+        check("sprinting/jumping inside doesn't build up exhaustion", hungry.exhaustion == 0f);
+        org.bukkit.event.entity.FoodLevelChangeEvent eat = new org.bukkit.event.entity.FoodLevelChangeEvent(hungry.player, 12);
+        zone.onFood(eat);
+        check("eating inside counts toward real hunger (3 + 5 = 8)", !eat.isCancelled() && Integer.valueOf(8).equals(zone.realFood(hungry.player)) && eat.getFoodLevel() == 8,
+                zone.realFood(hungry.player) + "/" + eat.getFoodLevel());
+        hungry.food = eat.getFoodLevel();
+        hungry.x = 80; zone.update(hungry.player);
+        check("leaving puts back their real hunger (8), no free refill", hungry.food == 8, String.valueOf(hungry.food));
+        check("...and they're no longer tracked", zone.realFood(hungry.player) == null);
+        Fake full = new Fake("Full"); make(full);
+        full.food = 18; full.x = 50; full.y = 100; full.z = -130;
+        zone.update(full.player);
+        check("a well-fed player's hunger isn't changed inside", full.food == 18);
+        full.x = 50; full.z = -200; zone.update(full.player);
+        check("...and is still 18 after leaving", full.food == 18);
+        Fake outside = new Fake("Outside"); make(outside);
+        outside.food = 2; outside.x = 70; outside.y = 68; outside.z = -134; zone.update(outside.player);
+        check("the 15-block buffer outside the walls isn't part of it", outside.food == 2);
+        Fake nether = new Fake("OtherWorld"); make(nether);
+        nether.food = 2; nether.worldName = "world_nether"; nether.x = 49; nether.y = 68; nether.z = -134; zone.update(nether.player);
+        check("same coordinates in another world don't count", nether.food == 2);
+        Fake leaver = new Fake("Leaver"); make(leaver);
+        leaver.food = 4; leaver.x = 49; leaver.y = 70; leaver.z = -134; zone.update(leaver.player);
+        zone.onQuit(new PlayerQuitEvent(leaver.player, ""));
+        check("logging out inside saves their real hunger (4), not the boosted 7", leaver.food == 4);
+        Fake dies = new Fake("Dies"); make(dies);
+        dies.food = 2; dies.x = 49; dies.y = 70; dies.z = -134; zone.update(dies.player);
+        zone.onDeath(new PlayerDeathEvent(dies.player, new ArrayList<>(), 0, ""));
+        check("dying inside forgets the stored hunger (respawn is full anyway)", zone.realFood(dies.player) == null);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");

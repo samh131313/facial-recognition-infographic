@@ -1,9 +1,9 @@
 name: LiquidityGuard
-version: 1.1.0
+version: 1.2.0
 main: net.liquidity.guard.LiquidityGuard
 api-version: '1.12'
 depend: [AuthMe]
-description: Hides inventories until AuthMe login, blocks teleports during PvP combat, and keeps fire/air/falling/effects across a relog.
+description: Hides inventories until AuthMe login, blocks teleports during PvP combat, keeps fire/air/falling/effects across a relog, and freezes hunger in the spawn obby.
 permissions:
   liquidityguard.combat.bypass:
     description: Not combat-tagged and can always teleport.
