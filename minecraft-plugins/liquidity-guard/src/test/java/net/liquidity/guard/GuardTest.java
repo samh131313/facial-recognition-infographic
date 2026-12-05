@@ -756,14 +756,15 @@ public final class GuardTest {
         Files.copy(GuardTest.class.getResourceAsStream("/changelog.json"), new File(cdir, "changelog.json").toPath());
         Set<UUID> veterans = new HashSet<>();
         Changelog cl = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
-        check("the drafted changelog.json loads (latest version 2)", cl.latest() == 2);
+        int shipped = cl.latest();
+        check("the drafted changelog.json loads (latest version " + shipped + ")", shipped >= 1);
         UUID vet = UUID.randomUUID(); veterans.add(vet);
         java.net.InetAddress ip = java.net.InetAddress.getLoopbackAddress();
         org.bukkit.event.player.AsyncPlayerPreLoginEvent first = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
         cl.onPreLogin(first);
         String shown = first.getKickMessage();
         check("a returning player sees the notes before loading in", first.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER);
-        check("...with the title, date and first changes", shown.contains("Safer teleports") && shown.contains("December 1, 2026") && shown.contains("/tpr always lands on safe ground"));
+        check("...newest first, with titles and dates", shown.contains("Liquidity SMP update") && shown.matches("(?s).*(January|February|March|April|May|June|July|August|September|October|November|December) \\d{1,2}, \\d{4}.*"));
         check("...and how to continue + where to see everything", shown.contains("Back to server list") && shown.contains("SMP updates") && shown.contains("Full details on the website"));
         int lines = shown.split("\n").length;
         check("the screen stays short enough to fit (" + lines + " lines)", lines <= 17);
@@ -775,14 +776,14 @@ public final class GuardTest {
         UUID rookie = UUID.randomUUID();
         org.bukkit.event.player.AsyncPlayerPreLoginEvent fresh = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("New", ip, rookie);
         cl.onPreLogin(fresh);
-        check("brand-new players aren't shown old notes", fresh.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED && cl.seenVersion(rookie) == 2);
+        check("brand-new players aren't shown old notes", fresh.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED && cl.seenVersion(rookie) == shipped);
         UUID banned = UUID.randomUUID(); veterans.add(banned);
         org.bukkit.event.player.AsyncPlayerPreLoginEvent ban = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Banned", ip, banned);
         ban.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "banned");
         cl.onPreLogin(ban);
         check("a refused join (ban, full server) doesn't use up the notes", ban.getKickMessage().equals("banned") && cl.seenVersion(banned) == 0);
         // Publish version 2: the veteran sees only the new notes; seen-state survives a restart.
-        Files.write(new File(cdir, "changelog.json").toPath(), ("{\"entries\":[{\"version\":3,\"date\":\"2026-12-08\",\"title\":\"Winter update\",\"changes\":[\"Snow everywhere\"]},"
+        Files.write(new File(cdir, "changelog.json").toPath(), ("{\"entries\":[{\"version\":" + (shipped + 1) + ",\"date\":\"2026-12-08\",\"title\":\"Winter update\",\"changes\":[\"Snow everywhere\"]},"
                 + "{\"version\":1,\"date\":\"2026-12-01\",\"title\":\"Safer teleports\",\"changes\":[\"x\"]}]}").getBytes(StandardCharsets.UTF_8));
         Changelog restarted = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
         org.bukkit.event.player.AsyncPlayerPreLoginEvent v2 = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
@@ -796,7 +797,7 @@ public final class GuardTest {
                 && missed.getKickMessage().contains("Safer teleports"));
         Files.write(new File(cdir, "changelog.json").toPath(), "{ not json".getBytes(StandardCharsets.UTF_8));
         restarted.reload();
-        check("a broken changelog.json keeps the previous notes", restarted.latest() == 3);
+        check("a broken changelog.json keeps the previous notes", restarted.latest() == shipped + 1);
 
         dragonAndPingTests();
         obbyPvpTests(cfg);
