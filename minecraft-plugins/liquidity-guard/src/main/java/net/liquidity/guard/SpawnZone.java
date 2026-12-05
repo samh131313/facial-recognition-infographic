@@ -1,12 +1,20 @@
 package net.liquidity.guard;
 
 import org.bukkit.Bukkit;
+import org.bukkit.EntityEffect;
 import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Projectile;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Vector;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -31,6 +39,7 @@ final class SpawnZone implements Listener {
     private final int[] min = new int[3];
     private final int[] max = new int[3];
     private final int sprintFood;
+    private final boolean noDamagePvp;
     /** Real food level of each player currently inside. */
     private final Map<UUID, Integer> real = new HashMap<>();
 
@@ -48,6 +57,7 @@ final class SpawnZone implements Listener {
             max[i] = Math.max(lo, hi);
         }
         this.sprintFood = cfg == null ? 7 : Math.max(0, Math.min(20, cfg.getInt("min-food-to-sprint", 7)));
+        this.noDamagePvp = cfg == null || cfg.getBoolean("knockback-only-pvp", true);
     }
 
     void start() {
@@ -99,6 +109,53 @@ final class SpawnZone implements Listener {
         if (stored != null && !p.isDead()) {
             p.setFoodLevel(stored);
         }
+    }
+
+    /**
+     * Player-vs-player hits inside the obby do no damage AND don't wear armor. (Resistance V alone still
+     * costs armor durability on every hit.) The hit is cancelled and vanilla-style knockback, the red hurt
+     * flash and the hurt sound are applied by hand. The usual half-second between hits is kept, so it
+     * can't be spam-clicked. Runs first, so the combat tag never sees these hits.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPvp(EntityDamageByEntityEvent e) {
+        if (!enabled || !noDamagePvp || !(e.getEntity() instanceof Player)) {
+            return;
+        }
+        Player victim = (Player) e.getEntity();
+        Entity damager = e.getDamager();
+        Player attacker = damager instanceof Player ? (Player) damager
+                : damager instanceof Projectile && ((Projectile) damager).getShooter() instanceof Player
+                ? (Player) ((Projectile) damager).getShooter() : null;
+        if (attacker == null || attacker.equals(victim) || !inside(victim.getLocation())) {
+            return;
+        }
+        e.setCancelled(true);
+        if (victim.getNoDamageTicks() > victim.getMaximumNoDamageTicks() / 2) {
+            return; // still in the half-second after the last hit, like vanilla
+        }
+        // Vanilla knockback: 0.4 away from the attacker (+0.4 up), plus 0.5 per Knockback level / sprint hit.
+        Location from = damager.getLocation(), to = victim.getLocation();
+        double dx = to.getX() - from.getX(), dz = to.getZ() - from.getZ();
+        double len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4) {
+            dx = Math.random() - 0.5; dz = Math.random() - 0.5; len = Math.sqrt(dx * dx + dz * dz);
+        }
+        int extra = 0;
+        if (damager instanceof Player) {
+            ItemStack hand = attacker.getInventory().getItemInMainHand();
+            extra += hand == null ? 0 : hand.getEnchantmentLevel(Enchantment.KNOCKBACK);
+            if (attacker.isSprinting()) {
+                extra++;
+            }
+        }
+        Vector v = victim.getVelocity();
+        double strength = 0.4 + 0.5 * extra;
+        Vector kb = new Vector(v.getX() / 2 + dx / len * strength, Math.min(0.4, v.getY() / 2 + 0.4), v.getZ() / 2 + dz / len * strength);
+        victim.setVelocity(kb);
+        victim.playEffect(EntityEffect.HURT);
+        victim.getWorld().playSound(to, Sound.ENTITY_PLAYER_HURT, 1f, 1f);
+        victim.setNoDamageTicks(victim.getMaximumNoDamageTicks());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

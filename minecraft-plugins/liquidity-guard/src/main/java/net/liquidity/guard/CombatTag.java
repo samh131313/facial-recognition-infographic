@@ -83,7 +83,7 @@ final class CombatTag implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHit(EntityDamageByEntityEvent e) {
-        if (!(e.getEntity() instanceof Player)) {
+        if (e.isCancelled() || !(e.getEntity() instanceof Player)) {
             return;
         }
         Player victim = (Player) e.getEntity();

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "version": 3,
+      "date": "2026-12-06",
+      "title": "Spawn obby fights no longer hurt your armor",
+      "highlights": [
+        "Obby fights: knockback only, and no more armor wear"
+      ],
+      "changes": [
+        "Fights inside the spawn obby are still knockback-only, and now they don't wear down your armor either."
+      ]
+    },
+    {
       "version": 2,
       "date": "2026-12-05",
       "title": "Dragon fixes, /ping and /seed",

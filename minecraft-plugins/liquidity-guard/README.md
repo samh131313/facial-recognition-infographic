@@ -31,6 +31,7 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Hunger never goes down, and it isn't refilled for free. Eating still counts.
 - Everyone can sprint. The client only allows sprinting above food 6, so a player below that is shown 7 while inside.
 - Their real hunger is put back when they leave, log out or the plugin stops. Exhaustion is held at 0 inside.
+- Player hits inside (`knockback-only-pvp`) are cancelled, and vanilla-style knockback, the hurt flash and the sound are applied by hand. That means no damage and no armor wear (Resistance V alone still wears armor). The half-second between hits is kept, and these hits don't start combat.
 
 **Safe /tpr.** Replaces EssentialsX's random teleport (`/tpr`, `/rtp`, `/wild` and their `e`/`essentials:` forms).
 - Lands only in the overworld, 1,000–15,000 blocks from spawn, spread evenly over that whole ring.
@@ -68,7 +69,7 @@ Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) t
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 105 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 113 checks. They haven't been run on a live server.
 
 ## Install / remove
 

@@ -58,7 +58,11 @@ public final class GuardTest {
         Location teleportedTo;
         final List<String> messages = new ArrayList<>();
         final List<ItemStack> dropped = new ArrayList<>();
-        int fire, air = 300, food = 20;
+        int fire, air = 300, food = 20, noDamageTicks;
+        boolean sprinting;
+        org.bukkit.util.Vector velocity = new org.bukkit.util.Vector(0, 0, 0);
+        final List<String> effects2 = new ArrayList<>();
+        ItemStack mainHand;
         float exhaustion;
         double x = 0, y = 64, z = 0;
         String worldName = "world";
@@ -75,6 +79,7 @@ public final class GuardTest {
                     switch (m.getName()) {
                         case "getContents": return f.slots.clone();
                         case "getSize": return f.slots.length;
+                        case "getItemInMainHand": return f.mainHand;
                         case "setContents": {
                             ItemStack[] in = (ItemStack[]) a[0];
                             if (in.length > f.slots.length) throw new IllegalArgumentException("too big");
@@ -103,6 +108,7 @@ public final class GuardTest {
         World world = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
             if (m.getName().equals("dropItemNaturally")) { f.dropped.add((ItemStack) a[1]); return null; }
             if (m.getName().equals("getName")) return f.worldName;
+            if (m.getName().equals("playSound")) { f.effects2.add("sound:" + a[1]); return null; }
             if (m.getName().equals("hashCode")) return 1;
             if (m.getName().equals("equals")) return pr == a[0];
             throw new UnsupportedOperationException("world." + m.getName());
@@ -121,6 +127,13 @@ public final class GuardTest {
                 case "getWorld": return world;
                 case "getLocation": return new Location(world, f.x, f.y, f.z);
                 case "getFoodLevel": return f.food;
+                case "getNoDamageTicks": return f.noDamageTicks;
+                case "setNoDamageTicks": f.noDamageTicks = (Integer) a[0]; return null;
+                case "getMaximumNoDamageTicks": return 20;
+                case "getVelocity": return f.velocity.clone();
+                case "setVelocity": f.velocity = (org.bukkit.util.Vector) a[0]; return null;
+                case "playEffect": f.effects2.add(String.valueOf(a[0])); return null;
+                case "isSprinting": return f.sprinting;
                 case "setFoodLevel": f.food = (Integer) a[0]; return null;
                 case "getExhaustion": return f.exhaustion;
                 case "setExhaustion": f.exhaustion = (Float) a[0]; return null;
@@ -346,6 +359,48 @@ public final class GuardTest {
         pinger.onCommand(np2);
         check("other commands are left alone", !np2.isCancelled());
 
+    }
+
+    static void obbyPvpTests(YamlConfiguration cfg) {
+        System.out.println("Obby: knockback-only PvP without armor wear");
+        SpawnZone zone = new SpawnZone(null, cfg.getConfigurationSection("spawn-zone"));
+        Fake hitter = new Fake("Hitter"); make(hitter); hitter.x = 48; hitter.y = 70; hitter.z = -134;
+        Fake target = new Fake("Target"); make(target); target.x = 50; target.y = 70; target.z = -134;
+        EntityDamageByEntityEvent hit = new EntityDamageByEntityEvent(hitter.player, target.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 7.0);
+        zone.onPvp(hit);
+        check("a hit inside the obby is cancelled (no damage, so no armor wear)", hit.isCancelled());
+        check("...but the target is knocked back, away from the hitter", target.velocity.getX() > 0.35 && target.velocity.getY() > 0.3 && Math.abs(target.velocity.getZ()) < 1e-9,
+                target.velocity.toString());
+        check("...with the red hurt flash and hurt sound", target.effects2.contains("HURT") && target.effects2.contains("sound:ENTITY_PLAYER_HURT"));
+        org.bukkit.util.Vector first = target.velocity.clone();
+        EntityDamageByEntityEvent spam = new EntityDamageByEntityEvent(hitter.player, target.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 7.0);
+        zone.onPvp(spam);
+        check("spam-clicking doesn't stack knockback (vanilla half-second between hits)", spam.isCancelled() && target.velocity.equals(first));
+        target.noDamageTicks = 0; target.velocity = new org.bukkit.util.Vector(0, 0, 0); hitter.sprinting = true;
+        zone.onPvp(new EntityDamageByEntityEvent(hitter.player, target.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 7.0));
+        check("sprint-hits knock back further, like vanilla", target.velocity.getX() > 0.85, target.velocity.toString());
+        Fake outside = new Fake("Outside"); make(outside); outside.x = 80; outside.y = 70; outside.z = -134;
+        Fake outHitter = new Fake("OutHitter"); make(outHitter); outHitter.x = 79; outHitter.y = 70; outHitter.z = -134;
+        EntityDamageByEntityEvent normal = new EntityDamageByEntityEvent(outHitter.player, outside.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 7.0);
+        zone.onPvp(normal);
+        check("outside the obby, fights are normal (not cancelled)", !normal.isCancelled() && outside.velocity.length() == 0);
+        Fake shooter = new Fake("Archer"); make(shooter); shooter.x = 44; shooter.y = 70; shooter.z = -134;
+        Fake shot = new Fake("Shot"); make(shot); shot.x = 49; shot.y = 70; shot.z = -134;
+        Arrow arrow = (Arrow) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Arrow.class}, (pr, m, a) -> {
+            if (m.getName().equals("getShooter")) return shooter.player;
+            if (m.getName().equals("getLocation")) return new Location(null, 47, 71, -134);
+            if (m.getName().equals("hashCode")) return 4;
+            if (m.getName().equals("equals")) return pr == a[0];
+            throw new UnsupportedOperationException("arrow." + m.getName());
+        });
+        EntityDamageByEntityEvent arrowHit = new EntityDamageByEntityEvent(arrow, shot.player, EntityDamageEvent.DamageCause.PROJECTILE, 6.0);
+        zone.onPvp(arrowHit);
+        check("arrows inside the obby: knockback, no damage", arrowHit.isCancelled() && shot.velocity.getX() > 0.35);
+        CombatTag tag = new CombatTag(null, cfg.getConfigurationSection("combat"));
+        tag.onHit(hit);
+        PlayerCommandPreprocessEvent sp = new PlayerCommandPreprocessEvent(target.player, "/spawn");
+        tag.onCommand(sp);
+        check("obby hits still don't start combat", !sp.isCancelled());
     }
 
     public static void main(String[] args) throws Exception {
@@ -744,6 +799,7 @@ public final class GuardTest {
         check("a broken changelog.json keeps the previous notes", restarted.latest() == 3);
 
         dragonAndPingTests();
+        obbyPvpTests(cfg);
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
