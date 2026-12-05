@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "version": 2,
+      "date": "2026-12-05",
+      "title": "Dragon fixes, /ping and /seed",
+      "highlights": [
+        "/ping shows your ping in ms (/ping <name> for others)",
+        "/seed now works for everyone",
+        "Fixed duplicate dragons and extra dragon eggs in the End"
+      ],
+      "changes": [
+        "New: /ping shows your connection ping in milliseconds. /ping <name> shows someone else's.",
+        "/seed now works for everyone, so you can use seed map tools to find biomes and structures.",
+        "Fixed a Minecraft 1.12 bug that could bring back the Ender Dragon after it was killed, or spawn a second one.",
+        "Fixed the same bug giving a dragon egg on later kills. Like vanilla, only the very first kill gives an egg."
+      ]
+    },
+    {
       "version": 1,
       "date": "2026-12-01",
       "title": "Safer teleports, fairer fights and a better spawn",

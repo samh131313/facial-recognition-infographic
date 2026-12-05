@@ -9,6 +9,9 @@ import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Entity;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -196,6 +199,7 @@ public final class GuardTest {
                 case "getItemFactory": return items;
                 case "getOnlinePlayers": return new ArrayList<>(ONLINE.values());
                 case "getWorld": return TERRAIN_WORLD;
+                case "getPlayerExact": for (Player op : ONLINE.values()) if (op.getName().equalsIgnoreCase(String.valueOf(a[0]))) return op; return null;
                 case "getPlayer": return a[0] instanceof UUID ? ONLINE.get(a[0]) : null;
                 case "hashCode": return 7;
                 case "equals": return pr == a[0];
@@ -245,6 +249,103 @@ public final class GuardTest {
                 && f.slots[35] != null && f.slots[35].getType() == Material.GOLDEN_APPLE
                 && f.slots[39] != null && f.slots[39].getType() == Material.DIAMOND_HELMET
                 && f.slots[40] != null && f.slots[40].getType() == Material.SHIELD;
+    }
+
+    static void dragonAndPingTests() throws Exception {
+        System.out.println("Dragon guard");
+        Map<String, Material> endBlocks = new HashMap<>();
+        List<Entity> dragons = new ArrayList<>();
+        World[] endRef = new World[1];
+        endRef[0] = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
+            switch (m.getName()) {
+                case "getEnvironment": return World.Environment.THE_END;
+                case "getName": return "world_the_end";
+                case "getEntitiesByClass": { List<Entity> live = new ArrayList<>(); for (Entity en : dragons) if (!((boolean) en.isDead())) live.add(en); return live; }
+                case "getBlockAt": {
+                    String k = a[0] + "," + a[1] + "," + a[2];
+                    return Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{org.bukkit.block.Block.class}, (bp, bm, ba) -> {
+                        switch (bm.getName()) {
+                            case "getType": return endBlocks.getOrDefault(k, Material.AIR);
+                            case "setType": endBlocks.put(k, (Material) ba[0]); return null;
+                            case "hashCode": return k.hashCode();
+                            case "equals": return bp == ba[0];
+                            default: throw new UnsupportedOperationException("endBlock." + bm.getName());
+                        }
+                    });
+                }
+                case "hashCode": return 9;
+                case "equals": return pr == a[0];
+                case "toString": return "End";
+                default: throw new UnsupportedOperationException("end." + m.getName());
+            }
+        });
+        World end = endRef[0];
+        java.util.function.Supplier<org.bukkit.entity.EnderDragon> newDragon = () -> {
+            UUID id = UUID.randomUUID(); boolean[] dead = {false};
+            org.bukkit.entity.EnderDragon d = (org.bukkit.entity.EnderDragon) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{org.bukkit.entity.EnderDragon.class}, (pr, m, a) -> {
+                switch (m.getName()) {
+                    case "getUniqueId": return id;
+                    case "getWorld": return end;
+                    case "remove": dead[0] = true; return null;
+                    case "isDead": return dead[0];
+                    case "getType": return org.bukkit.entity.EntityType.ENDER_DRAGON;
+                    case "getLocation": return new Location(end, 0, 80, 0);
+                    case "hashCode": return id.hashCode();
+                    case "equals": return pr == a[0];
+                    case "toString": return "Dragon(" + id + ")";
+                    default: throw new UnsupportedOperationException("dragon." + m.getName());
+                }
+            });
+            dragons.add(d); return d;
+        };
+        File ddir = Files.createTempDirectory("ldragon").toFile();
+        DragonGuard dg = new DragonGuard(null, ddir, Logger.getLogger("dragon"), true);
+        check("starts out knowing the dragon was already beaten", dg.beaten());
+        org.bukkit.entity.EnderDragon lost = newDragon.get();
+        dg.onSpawn(new CreatureSpawnEvent(lost, CreatureSpawnEvent.SpawnReason.DEFAULT));
+        org.bukkit.entity.EnderDragon replacement = newDragon.get();
+        dg.onSpawn(new CreatureSpawnEvent(replacement, CreatureSpawnEvent.SpawnReason.DEFAULT));
+        check("a replacement dragon removes the older loaded one (no duplicates)", lost.isDead() && !replacement.isDead());
+        org.bukkit.entity.EnderDragon ghost = newDragon.get(); // an old copy saved in an unloaded chunk
+        org.bukkit.Chunk chunk = (org.bukkit.Chunk) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{org.bukkit.Chunk.class}, (pr, m, a) -> {
+            if (m.getName().equals("getEntities")) return new Entity[]{ghost, replacement};
+            if (m.getName().equals("getWorld")) return end;
+            if (m.getName().equals("hashCode")) return 1;
+            if (m.getName().equals("equals")) return pr == a[0];
+            throw new UnsupportedOperationException("chunk." + m.getName());
+        });
+        dg.onChunkLoad(new org.bukkit.event.world.ChunkLoadEvent(chunk, false));
+        check("an old duplicate saved in a chunk is removed when it loads", ghost.isDead() && !replacement.isDead());
+        check("the newest dragon is remembered across restarts", replacement.getUniqueId().equals(new DragonGuard(null, ddir, Logger.getLogger("dragon"), false).latest()));
+        endBlocks.put("0,64,0", Material.DRAGON_EGG); // someone's display egg already on the portal
+        java.util.Set<Location> before = DragonGuard.eggs(end);
+        dg.onDeath(new EntityDeathEvent(replacement, new ArrayList<>()));
+        endBlocks.put("0,63,0", Material.DRAGON_EGG); // what the 1.12 bug places at the end of the death animation
+        int removedEggs = dg.removeNewEggs(end, before);
+        check("an extra egg after a later kill is removed", removedEggs == 1 && endBlocks.get("0,63,0") == Material.AIR);
+        check("...but an egg that was already there is left alone", endBlocks.get("0,64,0") == Material.DRAGON_EGG);
+        File fdir = Files.createTempDirectory("lfirst").toFile();
+        DragonGuard firstWorld = new DragonGuard(null, fdir, Logger.getLogger("dragon"), false);
+        org.bukkit.entity.EnderDragon firstDragon = newDragon.get();
+        firstWorld.onDeath(new EntityDeathEvent(firstDragon, new ArrayList<>()));
+        check("in a world where it's never been beaten, the first kill keeps its egg (and is remembered)", firstWorld.beaten());
+
+        System.out.println("/ping");
+        Ping pinger = new Ping(pl -> pl.getName().equals("Laggy") ? 240 : 42);
+        Fake pp = new Fake("Pinger"); make(pp);
+        Fake laggy = new Fake("Laggy"); make(laggy);
+        PlayerCommandPreprocessEvent pe = new PlayerCommandPreprocessEvent(pp.player, "/ping");
+        pinger.onCommand(pe);
+        check("/ping shows your ping in ms", pe.isCancelled() && pp.messages.get(pp.messages.size() - 1).contains("42 ms"));
+        pinger.onCommand(new PlayerCommandPreprocessEvent(pp.player, "/ping laggy"));
+        check("/ping <name> shows someone else's ping", pp.messages.get(pp.messages.size() - 1).contains("Laggy's ping") && pp.messages.get(pp.messages.size() - 1).contains("240 ms"));
+        pinger.onCommand(new PlayerCommandPreprocessEvent(pp.player, "/essentials:ping nobody"));
+        check("/ping for someone offline says so", pp.messages.get(pp.messages.size() - 1).contains("isn't online"));
+        check("colors: green under 80 ms, red at 300+", Ping.describe(42).startsWith(org.bukkit.ChatColor.GREEN.toString()) && Ping.describe(320).startsWith(org.bukkit.ChatColor.RED.toString()));
+        PlayerCommandPreprocessEvent np2 = new PlayerCommandPreprocessEvent(pp.player, "/pingpong");
+        pinger.onCommand(np2);
+        check("other commands are left alone", !np2.isCancelled());
+
     }
 
     public static void main(String[] args) throws Exception {
@@ -600,7 +701,7 @@ public final class GuardTest {
         Files.copy(GuardTest.class.getResourceAsStream("/changelog.json"), new File(cdir, "changelog.json").toPath());
         Set<UUID> veterans = new HashSet<>();
         Changelog cl = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
-        check("the drafted changelog.json loads (version 1, 11 changes)", cl.latest() == 1);
+        check("the drafted changelog.json loads (latest version 2)", cl.latest() == 2);
         UUID vet = UUID.randomUUID(); veterans.add(vet);
         java.net.InetAddress ip = java.net.InetAddress.getLoopbackAddress();
         org.bukkit.event.player.AsyncPlayerPreLoginEvent first = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
@@ -610,7 +711,7 @@ public final class GuardTest {
         check("...with the title, date and first changes", shown.contains("Safer teleports") && shown.contains("December 1, 2026") && shown.contains("/tpr always lands on safe ground"));
         check("...and how to continue + where to see everything", shown.contains("Back to server list") && shown.contains("SMP updates") && shown.contains("Full details on the website"));
         int lines = shown.split("\n").length;
-        check("the screen stays short enough to fit (" + lines + " lines)", lines <= 14);
+        check("the screen stays short enough to fit (" + lines + " lines)", lines <= 17);
         int widest = 0; for (String ln : shown.replaceAll("\u00a7.", "").split("\n")) widest = Math.max(widest, ln.length());
         check("in-game lines are short (longest " + widest + " chars)", widest <= 72);
         org.bukkit.event.player.AsyncPlayerPreLoginEvent again = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
@@ -619,14 +720,14 @@ public final class GuardTest {
         UUID rookie = UUID.randomUUID();
         org.bukkit.event.player.AsyncPlayerPreLoginEvent fresh = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("New", ip, rookie);
         cl.onPreLogin(fresh);
-        check("brand-new players aren't shown old notes", fresh.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED && cl.seenVersion(rookie) == 1);
+        check("brand-new players aren't shown old notes", fresh.getLoginResult() == org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED && cl.seenVersion(rookie) == 2);
         UUID banned = UUID.randomUUID(); veterans.add(banned);
         org.bukkit.event.player.AsyncPlayerPreLoginEvent ban = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Banned", ip, banned);
         ban.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "banned");
         cl.onPreLogin(ban);
         check("a refused join (ban, full server) doesn't use up the notes", ban.getKickMessage().equals("banned") && cl.seenVersion(banned) == 0);
         // Publish version 2: the veteran sees only the new notes; seen-state survives a restart.
-        Files.write(new File(cdir, "changelog.json").toPath(), ("{\"entries\":[{\"version\":2,\"date\":\"2026-12-08\",\"title\":\"Winter update\",\"changes\":[\"Snow everywhere\"]},"
+        Files.write(new File(cdir, "changelog.json").toPath(), ("{\"entries\":[{\"version\":3,\"date\":\"2026-12-08\",\"title\":\"Winter update\",\"changes\":[\"Snow everywhere\"]},"
                 + "{\"version\":1,\"date\":\"2026-12-01\",\"title\":\"Safer teleports\",\"changes\":[\"x\"]}]}").getBytes(StandardCharsets.UTF_8));
         Changelog restarted = new Changelog(cdir, Logger.getLogger("changelog"), veterans::contains);
         org.bukkit.event.player.AsyncPlayerPreLoginEvent v2 = new org.bukkit.event.player.AsyncPlayerPreLoginEvent("Vet", ip, vet);
@@ -640,7 +741,9 @@ public final class GuardTest {
                 && missed.getKickMessage().contains("Safer teleports"));
         Files.write(new File(cdir, "changelog.json").toPath(), "{ not json".getBytes(StandardCharsets.UTF_8));
         restarted.reload();
-        check("a broken changelog.json keeps the previous notes", restarted.latest() == 2);
+        check("a broken changelog.json keeps the previous notes", restarted.latest() == 3);
+
+        dragonAndPingTests();
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");

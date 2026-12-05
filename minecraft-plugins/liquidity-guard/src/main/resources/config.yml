@@ -92,3 +92,8 @@ random-teleport:
   warmup-seconds: 5
   cooldown-seconds: 30
   commands: [tpr, etpr, rtp, ertp, wild, tprandom, etprandom, randomtp]
+
+# 1.12 dragon bugs: no extra eggs after the first kill, no duplicate dragons. Crystal respawns still work.
+# already-beaten is only used the first time (the plugin then remembers in dragon.yml).
+dragon-guard:
+  already-beaten: true

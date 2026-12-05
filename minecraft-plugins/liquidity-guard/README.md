@@ -55,13 +55,20 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 
 The website picks it up within 5 minutes.
 
+**Dragon guard (1.12 bugs).**
+- **Extra eggs:** every restart, 1.12 re-scans the End, and while a respawned dragon is alive it decides the dragon was never killed, so the next kill places another egg. The plugin remembers the dragon has been beaten (`dragon.yml`) and removes a *new* egg at the exit portal after a later kill. Eggs already there are left alone.
+- **Duplicate dragons:** only the newest dragon is kept. Older copies are removed when another spawns, or when their chunk loads.
+- Crystal respawns, gateways and the fight itself are vanilla.
+
+**/ping.** `/ping` and `/ping <player>` show connection latency in ms for everyone, replacing EssentialsX's "Pong!".
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 93 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 105 checks. They haven't been run on a live server.
 
 ## Install / remove
 

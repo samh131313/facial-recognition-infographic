@@ -9,6 +9,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link LoginInventoryGuard}: a player's inventory is empty until they log in with AuthMe,
  *   so someone joining under their name can't see it.
  * - {@link CombatTag}: after PvP, teleport commands are blocked for a few seconds.
+ * - {@link DragonGuard}: no extra dragon eggs or duplicate dragons (1.12 bugs).
+ * - {@link Ping}: /ping and /ping <player> in ms for everyone.
  * - {@link Changelog}: update notes shown once, before joining; /changelog.
  * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
@@ -37,13 +39,16 @@ public final class LiquidityGuard extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(combat, this);
         Bukkit.getPluginManager().registerEvents(new RelogState(this, getDataFolder(), getLogger(),
                 p -> AuthMeApi.getInstance().isAuthenticated(p)), this);
+        Bukkit.getPluginManager().registerEvents(new DragonGuard(this, getDataFolder(), getLogger(),
+                getConfig().getBoolean("dragon-guard.already-beaten", true)), this);
+        Bukkit.getPluginManager().registerEvents(new Ping(Ping::reflectPing), this);
         Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
         spawnZone.start();
         inventoryGuard.start();
         combat.start();
-        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr and changelog enabled.");
+        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard and /ping enabled.");
     }
 
     @Override
