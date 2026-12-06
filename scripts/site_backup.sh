@@ -25,7 +25,7 @@ trap 'rm -rf "$WORK"; docker exec "$CONTAINER" rm -rf /tmp/lq-dbcopy >/dev/null 
 echo "[$(date -u +%FT%TZ)] backup start"
 
 # 1. Consistent copies of every SQLite database under /data, made inside the container.
-docker exec "$CONTAINER" python - <<'PY'
+DBLOG=$(docker exec -i "$CONTAINER" python - <<'PY'
 import os, sqlite3
 out = '/tmp/lq-dbcopy'
 os.makedirs(out, exist_ok=True)
@@ -47,10 +47,14 @@ for root, dirs, files in os.walk('/data'):
             n += 1
 print('databases copied:', n)
 PY
+)
+echo "$DBLOG"
+# Without that output the step didn't run; never archive live databases silently.
+echo "$DBLOG" | grep -q '^databases copied: ' || { echo "database copy step did not run, stopping"; exit 1; }
 
 # 2. Copy /data out, then put the consistent database copies over the live-copied ones.
 docker cp "$CONTAINER:/data/." "$WORK/data"
-docker cp "$CONTAINER:/tmp/lq-dbcopy/." "$WORK/data" 2>/dev/null || true
+docker cp "$CONTAINER:/tmp/lq-dbcopy/." "$WORK/data"
 find "$WORK/data" \( -name '*.db-wal' -o -name '*.db-shm' -o -name '__pycache__' \) -prune -exec rm -rf {} +
 
 # 3. Archive, then keep only the newest KEEP.
