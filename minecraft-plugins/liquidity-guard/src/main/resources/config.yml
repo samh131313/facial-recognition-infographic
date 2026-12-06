@@ -88,8 +88,8 @@ random-teleport:
   world: world
   center-x: 49
   center-z: -134
-  min-range: 1000
-  max-range: 15000
+  min-range: 7500
+  max-range: 100000
   tries: 12
   warmup-seconds: 5
   cooldown-seconds: 30

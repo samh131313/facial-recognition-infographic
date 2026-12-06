@@ -164,12 +164,21 @@ public final class GuardTest {
     static World TERRAIN_WORLD;
     static java.util.function.IntFunction<Material[]> TERRAIN; // x -> {ground, feet, head} at the surface
 
+    static final java.util.Set<String> LOADED_CHUNKS = new java.util.HashSet<>();
+    static final boolean[] CHECKED_BEFORE_LOADED = {false};
+
     static World makeTerrain() {
         World[] self = new World[1];
         self[0] = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
             switch (m.getName()) {
                 case "getName": return "world";
-                case "getHighestBlockYAt": return 70;
+                case "getChunkAt": LOADED_CHUNKS.add(a[0] + "," + a[1]); return null;
+                case "getHighestBlockYAt": {
+                    for (int[] c : RandomTeleport.neighbourChunks((Integer) a[0], (Integer) a[1])) {
+                        if (!LOADED_CHUNKS.contains(c[0] + "," + c[1])) CHECKED_BEFORE_LOADED[0] = true;
+                    }
+                    return 70;
+                }
                 case "getBlockAt": {
                     int x = (Integer) a[0], y = (Integer) a[1];
                     Material[] col = TERRAIN.apply(x);
@@ -695,7 +704,7 @@ public final class GuardTest {
                 && !RandomTeleport.safe(Material.STONE, Material.AIR, Material.DIRT));
         TERRAIN_WORLD = makeTerrain();
         YamlConfiguration tpCfg = new YamlConfiguration();
-        tpCfg.set("min-range", 1000); tpCfg.set("max-range", 15000); tpCfg.set("warmup-seconds", 0); tpCfg.set("cooldown-seconds", 30); tpCfg.set("tries", 40);
+        tpCfg.set("min-range", 7500); tpCfg.set("max-range", 100000); tpCfg.set("warmup-seconds", 0); tpCfg.set("cooldown-seconds", 30); tpCfg.set("tries", 40);
         RandomTeleport rtp = new RandomTeleport(null, tpCfg, new java.util.Random(42));
         boolean inRange = true;
         int far = 0, n = 4000;
@@ -703,14 +712,17 @@ public final class GuardTest {
         for (int i = 0; i < n; i++) {
             int[] xz = rtp.pick();
             double dist = Math.hypot(xz[0] - 49, xz[1] + 134);
-            if (dist < 998 || dist > 15002) { inRange = false; break; }
-            if (dist > 10000) far++;
+            if (dist < 7498 || dist > 100002) { inRange = false; break; }
+            if (dist > 70000) far++;
             quadrant[(xz[0] >= 49 ? 1 : 0) + (xz[1] >= -134 ? 2 : 0)]++;
         }
-        check("random spots are 1,000-15,000 blocks from spawn", inRange);
-        // Area beyond 10k is (15k^2-10k^2)/(15k^2-1k^2) = 55.8% of the ring; picking by radius would give ~36%.
+        check("random spots are 7,500-100,000 blocks from spawn", inRange);
+        // Area beyond 70k is (100k^2-70k^2)/(100k^2-7.5k^2) = 51.3% of the ring; picking by radius would give ~32%.
         double share = far / (double) n;
-        check("far regions come up as often as their area (about 56% beyond 10k)", share > 0.52 && share < 0.60, String.format("%.1f%%", share * 100));
+        check("far regions come up as often as their area (about 51% beyond 70k)", share > 0.47 && share < 0.55, String.format("%.1f%%", share * 100));
+        int[][] around = RandomTeleport.neighbourChunks(-17, 40);
+        check("the 3x3 chunks around a spot are found (block -17,40 is in chunk -2,2)", around.length == 9 && around[4][0] == -2 && around[4][1] == 2
+                && around[0][0] == -3 && around[0][1] == 1 && around[8][0] == -1 && around[8][1] == 3);
         boolean balanced = true;
         for (int q : quadrant) if (q < n * 0.21 || q > n * 0.29) balanced = false;
         check("all four directions are equally likely", balanced, java.util.Arrays.toString(quadrant));
@@ -722,6 +734,8 @@ public final class GuardTest {
                 String.valueOf(spot));
         TERRAIN = cx -> new Material[]{Material.STATIONARY_WATER, Material.AIR, Material.AIR};
         check("if there's no land anywhere it gives up instead of dropping you in water", rtp.find(TERRAIN_WORLD) == null);
+        check("every spot is checked only after its 3x3 chunks are loaded (so trees are already there)", !CHECKED_BEFORE_LOADED[0] && LOADED_CHUNKS.size() >= 9,
+                LOADED_CHUNKS.size() + " chunks loaded");
         TERRAIN = cx -> new Material[]{Material.LEAVES, Material.AIR, Material.AIR};
         Location tree = rtp.find(TERRAIN_WORLD);
         check("a forest of treetops is a valid landing area", tree != null && tree.getBlockY() == 70);

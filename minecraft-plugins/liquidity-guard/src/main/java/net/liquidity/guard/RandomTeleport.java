@@ -61,8 +61,8 @@ final class RandomTeleport implements Listener {
         this.worldName = cfg == null ? "world" : cfg.getString("world", "world");
         this.centerX = cfg == null ? 49 : cfg.getInt("center-x", 49);
         this.centerZ = cfg == null ? -134 : cfg.getInt("center-z", -134);
-        int lo = cfg == null ? 1000 : cfg.getInt("min-range", 1000);
-        int hi = cfg == null ? 15000 : cfg.getInt("max-range", 15000);
+        int lo = cfg == null ? 7500 : cfg.getInt("min-range", 7500);
+        int hi = cfg == null ? 100000 : cfg.getInt("max-range", 100000);
         this.minRange = Math.max(0, Math.min(lo, hi));
         this.maxRange = Math.max(this.minRange + 1, Math.max(lo, hi));
         this.tries = cfg == null ? 12 : Math.max(1, Math.min(40, cfg.getInt("tries", 12)));
@@ -93,10 +93,29 @@ final class RandomTeleport implements Listener {
         return new int[]{(int) Math.floor(centerX + Math.cos(angle) * dist), (int) Math.floor(centerZ + Math.sin(angle) * dist)};
     }
 
+    /** The 3x3 chunks around block x,z: once all are loaded, the middle chunk is fully decorated (trees included). */
+    static int[][] neighbourChunks(int x, int z) {
+        int cx = x >> 4, cz = z >> 4;
+        int[][] out = new int[9][];
+        int i = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                out[i++] = new int[]{cx + dx, cz + dz};
+            }
+        }
+        return out;
+    }
+
     /** Finds a safe landing spot, or null after the configured number of tries. */
     Location find(World world) {
         for (int i = 0; i < tries; i++) {
             int[] xz = pick();
+            // Load the chunks around the spot first. Minecraft only adds trees (and other decorations) to a
+            // chunk once its neighbours exist, so checking a brand-new chunk on its own could approve a spot
+            // that a tree then grows into while the player arrives (they'd suffocate in it).
+            for (int[] c : neighbourChunks(xz[0], xz[1])) {
+                world.getChunkAt(c[0], c[1]);
+            }
             int y = world.getHighestBlockYAt(xz[0], xz[1]); // first free block above the top block
             if (y < 2 || y > 250) {
                 continue;

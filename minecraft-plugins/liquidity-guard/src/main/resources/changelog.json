@@ -1,6 +1,20 @@
 {
   "entries": [
     {
+      "version": 4,
+      "date": "2026-12-06",
+      "title": "/tpr goes much farther and no more landing in trees",
+      "highlights": [
+        "/tpr now sends you 7,500 to 100,000 blocks out",
+        "Fixed /tpr sometimes trapping you inside a tree"
+      ],
+      "changes": [
+        "/tpr now lands 7,500 to 100,000 blocks from spawn (it was 1,000 to 15,000), spread evenly over that whole area.",
+        "Fixed a bug where a tree could grow into you right after /tpr and suffocate you. The spot is now checked after the trees around it have generated.",
+        "Everything else is the same: 5-second stand-still warmup, 30-second cooldown, and you never land in water, lava or inside blocks."
+      ]
+    },
+    {
       "version": 3,
       "date": "2026-12-06",
       "title": "Spawn obby fights no longer hurt your armor",

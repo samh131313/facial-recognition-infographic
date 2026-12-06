@@ -34,7 +34,8 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Player hits inside (`knockback-only-pvp`) are cancelled, and vanilla-style knockback, the hurt flash and the sound are applied by hand. That means no damage and no armor wear (Resistance V alone still wears armor). The half-second between hits is kept, and these hits don't start combat.
 
 **Safe /tpr.** Replaces EssentialsX's random teleport (`/tpr`, `/rtp`, `/wild` and their `e`/`essentials:` forms).
-- Lands only in the overworld, 1,000–15,000 blocks from spawn, spread evenly over that whole ring.
+- Lands only in the overworld, 7,500–100,000 blocks from spawn, spread evenly over that whole ring.
+- Loads the 3x3 chunks around a spot before checking it, so trees have already generated there (no suffocating in a tree that grows in after you land).
 - Always on a solid block with two free blocks above it. Treetops and ice count.
 - Never in or on water, lava, cactus, magma, melting ice or cobwebs, and never inside the ground.
 - Tries up to 12 spots, then says so instead of landing somewhere bad.
