@@ -6,7 +6,9 @@ Packs (each built twice: 1.9.4 = pack_format 1, 1.12.2 = pack_format 3):
   Liquidity-OreHighlight  bright colored outlines on ores, only on faces touching air (no x-ray)
   Liquidity-FPS-Lite      half-resolution block textures, animations frozen (weak Chromebooks)
   Liquidity-FPS-UltraLite quarter-resolution block textures, animations frozen (very weak ones)
-  Liquidity-PvP-QoL       low fire, clearer water, no pumpkin blur
+  Liquidity-PvP-QoL       low fire, clearer water, no pumpkin blur, smaller lower shield (1.12)
+  Liquidity-LootFinder    add-on for the x-ray packs: neon chests, spawners, mineshafts, strongholds,
+                          temples, monuments, fortresses (+ End cities on 1.12). Drawn here, no game art.
 
 The texture-based packs are derived from the game's own textures, so they are generated here from
 minecraft_game/client.html.gz (1.9.4) and client112.html.gz (1.12.2) instead of being stored in git.
@@ -185,9 +187,116 @@ def qol(a):
         r, g, b, al = im.split(); im = Image.merge('RGBA', (r, g, b, al.point(lambda v: v * 45 // 100)))
         files[water] = png(im)
         if water + '.mcmeta' in a: files[water + '.mcmeta'] = a[water + '.mcmeta']
+    # Smaller, lower first-person shield (1.12 only; the 1.9.4 game has no shield model). Everything else as in the game.
+    for item, pose in (('shield', {'firstperson_righthand': ([0, 180, 5], [-12, -4, -10]), 'firstperson_lefthand': ([0, 180, 5], [12, -6, -10])}),
+                       ('shield_blocking', {'firstperson_righthand': ([0, 180, -5], [-16, 0, -11]), 'firstperson_lefthand': ([0, 180, -5], [8, 0, -11])})):
+        key = 'models/item/%s.json' % item
+        if key not in a: continue
+        m = json.loads(a[key].decode('utf-8'))
+        for hand, (rot, tr) in pose.items():
+            m.setdefault('display', {})[hand] = {'rotation': rot, 'translation': tr, 'scale': [0.95, 0.95, 0.95]}
+        files[key] = json.dumps(m, indent=1).encode()
     if 'textures/misc/pumpkinblur.png' in a:
         w, h = Image.open(io.BytesIO(a['textures/misc/pumpkinblur.png'])).size
         files['textures/misc/pumpkinblur.png'] = png(Image.new('RGBA', (w, h), (0, 0, 0, 0)))
+    return files
+
+
+
+# Loot Finder: colours picked to differ from Ore Highlight's ore colours.
+LOOT = {'loot': (255, 0, 255), 'spawner': (255, 120, 0), 'dungeon': (190, 255, 0), 'mine_wood': (210, 120, 40),
+        'rail': (255, 175, 60), 'web': (205, 160, 255), 'stronghold': (140, 60, 255), 'monument': (0, 175, 145),
+        'temple': (255, 105, 180), 'fortress': (255, 50, 120), 'endcity': (255, 175, 255)}
+
+
+def _dark(c, f=0.45): return tuple(int(v * f) for v in c)
+def _light(c, f=0.5): return tuple(int(v + (255 - v) * f) for v in c)
+
+
+def _tile(col, style):
+    im = Image.new('RGBA', (16, 16), col + (255,)); d = ImageDraw.Draw(im)
+    if style == 'brick':
+        for y in (0, 8): d.line([(0, y), (15, y)], fill=_dark(col, .7) + (255,))
+        for x, y0 in ((4, 1), (12, 1), (0, 9), (8, 9)): d.line([(x, y0), (x, y0 + 6)], fill=_dark(col, .7) + (255,))
+    elif style == 'stripes':
+        for i in range(-16, 16, 4): d.line([(i, 0), (i + 16, 16)], fill=_light(col, .35) + (255,))
+    elif style == 'dots':
+        for x in range(2, 16, 4):
+            for y in range(2, 16, 4): d.point((x, y), fill=_light(col, .6) + (255,))
+    elif style == 'loot':
+        d.rectangle([5, 5, 10, 10], fill=(255, 255, 255, 255)); d.rectangle([6, 6, 9, 9], fill=col + (255,))
+    d.rectangle([0, 0, 15, 15], outline=_dark(col) + (255,))
+    return im
+
+
+def _shape(kind, col):
+    im = Image.new('RGBA', (16, 16), (0, 0, 0, 0)); d = ImageDraw.Draw(im); c = col + (255,)
+    if kind == 'rail':
+        for y in range(1, 16, 3): d.rectangle([1, y, 14, y + 1], fill=_dark(col, .6) + (255,))
+        d.rectangle([2, 0, 3, 15], fill=c); d.rectangle([12, 0, 13, 15], fill=c)
+    elif kind == 'rail_turned':
+        d.arc([2, 2, 30, 30], 180, 270, fill=c, width=2); d.arc([12, 12, 20, 20], 180, 270, fill=c, width=2)
+        d.arc([3, 3, 28, 28], 180, 270, fill=_dark(col, .6) + (255,), width=1)
+    elif kind == 'web':
+        for ln in ((0, 0, 15, 15), (15, 0, 0, 15), (8, 0, 8, 15), (0, 8, 15, 8)): d.line(ln, fill=c)
+        for r in (3, 6): d.rectangle([8 - r, 8 - r, 8 + r, 8 + r], outline=c)
+    elif kind == 'bars':
+        for x in (1, 5, 9, 13): d.rectangle([x, 0, x + 1, 15], fill=c)
+        d.rectangle([0, 0, 15, 1], fill=c); d.rectangle([0, 14, 15, 15], fill=c)
+    elif kind == 'cage':
+        for v in (0, 5, 10, 15): d.line([(v, 0), (v, 15)], fill=c); d.line([(0, v), (15, v)], fill=c)
+        d.rectangle([6, 6, 9, 9], fill=_light(col, .5) + (255,))
+    return im
+
+
+def _sheet(w, h, col):
+    im = Image.new('RGBA', (w, h), col + (255,)); d = ImageDraw.Draw(im)
+    for x in range(0, w, 4):
+        for y in range(0, h, 4):
+            if (x // 4 + y // 4) % 2: d.rectangle([x, y, x + 3, y + 3], fill=_light(col, .25) + (255,))
+    return im
+
+
+def loot_finder(a):
+    """Stack ABOVE an x-ray pack. Only touches blocks this game has (no purpur on 1.9.4)."""
+    T = {}
+    def tex(name, im):
+        if 'textures/blocks/%s.png' % name in a: T['textures/blocks/%s.png' % name] = im
+    tex('cobblestone_mossy', _tile(LOOT['dungeon'], 'brick'))
+    for n in ('stonebrick', 'stonebrick_mossy', 'stonebrick_cracked', 'stonebrick_carved'): tex(n, _tile(LOOT['stronghold'], 'brick'))
+    tex('bookshelf', _tile(LOOT['stronghold'], 'stripes')); tex('iron_bars', _shape('bars', LOOT['stronghold']))
+    for n in ('endframe_side', 'endframe_top'): tex(n, _tile(LOOT['stronghold'], 'dots'))
+    tex('endframe_eye', _tile((0, 255, 200), 'dots'))
+    tex('planks_oak', _tile(LOOT['mine_wood'], 'stripes'))
+    tex('rail_normal', _shape('rail', LOOT['rail'])); tex('rail_normal_turned', _shape('rail_turned', LOOT['rail']))
+    tex('web', _shape('web', LOOT['web'])); tex('mob_spawner', _shape('cage', LOOT['spawner']))
+    for n in ('prismarine_rough', 'prismarine_bricks', 'prismarine_dark', 'sea_lantern', 'sponge', 'sponge_wet'):
+        tex(n, _tile(LOOT['monument'], 'brick' if 'brick' in n else 'dots'))
+    for n in ('tnt_side', 'tnt_top', 'tnt_bottom', 'sandstone_carved'): tex(n, _tile(LOOT['temple'], 'stripes'))
+    tex('nether_brick', _tile(LOOT['fortress'], 'brick'))
+    for n in ('purpur_block', 'purpur_pillar', 'purpur_pillar_top'): tex(n, _tile(LOOT['endcity'], 'brick'))
+    for n in ('dispenser_front_horizontal', 'dispenser_front_vertical', 'itemframe_background'): tex(n, _tile(LOOT['loot'], 'loot'))
+    for n in ('normal', 'trapped', 'christmas'):
+        if 'textures/entity/chest/%s.png' % n in a: T['textures/entity/chest/%s.png' % n] = _sheet(64, 64, LOOT['loot'])
+        if 'textures/entity/chest/%s_double.png' % n in a: T['textures/entity/chest/%s_double.png' % n] = _sheet(128, 64, LOOT['loot'])
+    if 'textures/entity/minecart.png' in a: T['textures/entity/minecart.png'] = _sheet(64, 32, LOOT['loot'])
+    files = {k: png(v) for k, v in T.items()}
+    # Full cubes without cullface or shading, so they show through the invisible x-ray filler from every side.
+    cubes = {'mossy_cobblestone': 'cobblestone_mossy', 'stonebrick_normal': 'stonebrick', 'stonebrick_mossy': 'stonebrick_mossy',
+             'stonebrick_cracked': 'stonebrick_cracked', 'stonebrick_chiseled': 'stonebrick_carved', 'oak_planks': 'planks_oak',
+             'prismarine_rough': 'prismarine_rough', 'prismarine_bricks': 'prismarine_bricks', 'prismarine_dark': 'prismarine_dark',
+             'sea_lantern': 'sea_lantern', 'sponge': 'sponge', 'sponge_wet': 'sponge_wet', 'tnt': 'tnt_side',
+             'sandstone_chiseled': 'sandstone_carved', 'nether_brick': 'nether_brick', 'bookshelf': 'bookshelf',
+             'mob_spawner_cage': 'mob_spawner', 'purpur_block': 'purpur_block'}
+    faces = {f: {'uv': [0, 0, 16, 16], 'texture': '#all'} for f in ('down', 'up', 'north', 'south', 'west', 'east')}
+    for m, t in cubes.items():
+        if 'models/block/%s.json' % m not in a or 'textures/blocks/%s.png' % t not in files: continue
+        els = [{'from': [0, 0, 0], 'to': [16, 16, 16], 'shade': False, 'faces': faces}]
+        if m == 'mob_spawner_cage':
+            els.append({'from': [0.2, 0.2, 0.2], 'to': [15.8, 15.8, 15.8], 'shade': False,
+                        'faces': {f: {'uv': [16, 0, 0, 16], 'texture': '#all'} for f in faces}})
+        files['models/block/%s.json' % m] = json.dumps({'parent': 'block/block', 'ambientocclusion': False,
+                                                        'textures': {'all': 'blocks/' + t, 'particle': 'blocks/' + t}, 'elements': els}).encode()
     return files
 
 
@@ -198,8 +307,10 @@ PACKLIST = [  # name, title, description, builder, icon label, icon color
      lambda a: fps(a, 2), 'FPS', (20, 60, 40)),
     ('Liquidity-FPS-UltraLite', 'FPS Ultra Lite', 'Quarter-resolution block textures and frozen animations. For very weak Chromebooks.',
      lambda a: fps(a, 4), 'FPS++', (10, 80, 30)),
-    ('Liquidity-PvP-QoL', 'PvP Quality of Life', 'Low fire, clearer water and no pumpkin blur.',
+    ('Liquidity-PvP-QoL', 'PvP Quality of Life', 'Low fire, clearer water and no pumpkin blur. On 1.12 also a smaller, lower shield.',
      qol, 'PVP QOL', (90, 30, 30)),
+    ('Liquidity-LootFinder', 'Loot Finder (x-ray add-on)', 'Neon chests, spawners, mineshafts and other structures. Put it ABOVE an x-ray pack.',
+     loot_finder, 'LOOT', (70, 10, 70)),
 ]
 
 
@@ -218,7 +329,8 @@ def block(version):
     return ('<!--extra-packs--><h3 style="margin:16px 0 4px">More packs</h3>'
             '<p class="muted" style="margin-top:0">Install them the same way as the x-ray packs. Several can be on at once '
             '(for example FPS Lite + PvP Quality of Life); packs higher in the Selected list win. '
-            'Ore Highlight shows ores on cave walls, not through stone.</p>'
+            'Ore Highlight shows ores on cave walls, not through stone. Loot Finder goes above X-Ray Classic or Outlines; '
+            'your own builds made of the highlighted blocks turn neon too while it is on.</p>'
             + ''.join(row(n + sfx, t, d) for n, t, d, *_ in PACKLIST) + '<!--/extra-packs-->')
 
 
