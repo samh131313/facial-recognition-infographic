@@ -81,7 +81,8 @@ spawn-zone:
   knockback-only-pvp: true
 
 # Safe random teleport. Replaces EssentialsX's /tpr (and /rtp, /wild, ...). Overworld only; lands on solid
-# ground, treetops or ice, never in water/lava/cactus/magma or inside blocks. Spread evenly over the ring.
+# ground, treetops or ice, never in water/lava/cactus/magma or inside blocks. The distance is a plain random
+# number between min-range and max-range (near and far equally likely).
 # Uses the essentials.tpr permission. The combat tag still blocks it.
 random-teleport:
   enabled: true
@@ -99,3 +100,13 @@ random-teleport:
 # already-beaten is only used the first time (the plugin then remembers in dragon.yml).
 dragon-guard:
   already-beaten: true
+
+# Nightly backup while the server runs: save-off, save-all flush, zip, save-on. Zips go to <server>/backups.
+# time is the server's clock (HH:MM). keep = how many zips to keep. plugin-data adds every plugin folder (no jars).
+backup:
+  enabled: true
+  time: "09:30"
+  keep: 7
+  folder: backups
+  worlds: [world, world_nether, world_the_end]
+  plugin-data: true

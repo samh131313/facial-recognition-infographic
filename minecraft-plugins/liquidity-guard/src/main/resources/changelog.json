@@ -9,7 +9,7 @@
         "Fixed /tpr sometimes trapping you inside a tree"
       ],
       "changes": [
-        "/tpr now lands 7,500 to 100,000 blocks from spawn (it was 1,000 to 15,000), spread evenly over that whole area.",
+        "/tpr now lands 7,500 to 100,000 blocks from spawn (it was 1,000 to 15,000). Near and far are equally likely.",
         "Fixed a bug where a tree could grow into you right after /tpr and suffocate you. The spot is now checked after the trees around it have generated.",
         "Everything else is the same: 5-second stand-still warmup, 30-second cooldown, and you never land in water, lava or inside blocks."
       ]

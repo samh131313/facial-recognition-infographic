@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
  * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
+ * - {@link WorldBackup}: nightly zip of the worlds and plugin data while the server runs; /lgbackup.
  */
 public final class LiquidityGuard extends JavaPlugin {
 
@@ -48,7 +49,12 @@ public final class LiquidityGuard extends JavaPlugin {
         spawnZone.start();
         inventoryGuard.start();
         combat.start();
-        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard and /ping enabled.");
+        WorldBackup backup = new WorldBackup(this, getConfig().getConfigurationSection("backup"), Bukkit.getWorldContainer());
+        if (getCommand("lgbackup") != null) {
+            getCommand("lgbackup").setExecutor(backup);
+        }
+        backup.start();
+        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard, /ping and nightly backups enabled.");
     }
 
     @Override

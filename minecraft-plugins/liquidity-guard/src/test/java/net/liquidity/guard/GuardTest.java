@@ -412,6 +412,53 @@ public final class GuardTest {
         check("obby hits still don't start combat", !sp.isCancelled());
     }
 
+    static void backupTests() throws Exception {
+        System.out.println("Nightly backup");
+        java.time.LocalTime at = WorldBackup.parseTime("09:30");
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 6);
+        check("not due before the set time", !WorldBackup.due(java.time.LocalDateTime.of(2026, 12, 6, 9, 29), at, today.minusDays(1)));
+        check("due at the set time", WorldBackup.due(java.time.LocalDateTime.of(2026, 12, 6, 9, 30), at, today.minusDays(1)));
+        check("only once a day", !WorldBackup.due(java.time.LocalDateTime.of(2026, 12, 6, 23, 0), at, today));
+        check("a missed time (server was down) still runs later that day", WorldBackup.due(java.time.LocalDateTime.of(2026, 12, 6, 15, 0), at, today.minusDays(1)));
+        check("\"4:30\" and junk times are understood", WorldBackup.parseTime("4:30").equals(java.time.LocalTime.of(4, 30))
+                && WorldBackup.parseTime("nope").equals(java.time.LocalTime.of(4, 30)));
+        File root = Files.createTempDirectory("lgbackup").toFile();
+        File region = new File(root, "world/region"); region.mkdirs();
+        Files.write(new File(region, "r.0.0.mca").toPath(), new byte[5000]);
+        Files.write(new File(root, "world/level.dat").toPath(), "level".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(root, "world/session.lock").toPath(), "lock".getBytes(StandardCharsets.UTF_8));
+        new File(root, "plugins/AuthMe").mkdirs();
+        Files.write(new File(root, "plugins/AuthMe/authme.db").toPath(), "db".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(root, "plugins/Some.jar").toPath(), "jar".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(root, "plugins/AuthMe/inner.jar").toPath(), "jar".getBytes(StandardCharsets.UTF_8));
+        YamlConfiguration bc = new YamlConfiguration();
+        bc.set("worlds", java.util.Arrays.asList("world", "world_nether"));
+        WorldBackup wb = new WorldBackup(null, bc, root);
+        List<File> src = wb.sources();
+        check("backs up the world folders that exist plus each plugin data folder",
+                src.size() == 2 && src.get(0).getName().equals("world") && src.get(1).getName().equals("AuthMe"), src.toString());
+        File zipFile = new File(root, "backups/smp-2026-12-06_0930.zip");
+        WorldBackup.zip(root, src, zipFile);
+        java.util.Set<String> names = new java.util.TreeSet<>();
+        try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zipFile)) {
+            z.stream().forEach(e -> names.add(e.getName()));
+        }
+        check("the zip has the region files, level.dat and plugin data, with paths from the server folder",
+                names.contains("world/region/r.0.0.mca") && names.contains("world/level.dat") && names.contains("plugins/AuthMe/authme.db"), names.toString());
+        check("...but no session.lock and no jars", !names.contains("world/session.lock") && names.stream().noneMatch(n -> n.endsWith(".jar")));
+        check("no half-written .tmp is left behind", !new File(zipFile.getPath() + ".tmp").exists());
+        for (int d = 1; d <= 9; d++) {
+            Files.write(new File(root, "backups/smp-2026-11-0" + d + "_0930.zip").toPath(), new byte[1]);
+        }
+        Files.write(new File(root, "backups/keep-me.txt").toPath(), new byte[1]);
+        List<File> removed = WorldBackup.prune(new File(root, "backups"), 7);
+        String[] left = new File(root, "backups").list((dd, n) -> n.endsWith(".zip"));
+        java.util.Arrays.sort(left);
+        check("keeps only the newest 7 backups (oldest removed first)", removed.size() == 3 && left.length == 7
+                && left[0].equals("smp-2026-11-04_0930.zip") && left[6].equals("smp-2026-12-06_0930.zip"), java.util.Arrays.toString(left));
+        check("other files in the folder are left alone", new File(root, "backups/keep-me.txt").exists());
+    }
+
     public static void main(String[] args) throws Exception {
         installServer();
         File dir = Files.createTempDirectory("lguard").toFile();
@@ -717,9 +764,9 @@ public final class GuardTest {
             quadrant[(xz[0] >= 49 ? 1 : 0) + (xz[1] >= -134 ? 2 : 0)]++;
         }
         check("random spots are 7,500-100,000 blocks from spawn", inRange);
-        // Area beyond 70k is (100k^2-70k^2)/(100k^2-7.5k^2) = 51.3% of the ring; picking by radius would give ~32%.
+        // Distance is uniform between 7,500 and 100,000: beyond 70k is (100k-70k)/(100k-7.5k) = 32.4% of picks.
         double share = far / (double) n;
-        check("far regions come up as often as their area (about 51% beyond 70k)", share > 0.47 && share < 0.55, String.format("%.1f%%", share * 100));
+        check("every distance is equally likely (about 32% beyond 70k)", share > 0.29 && share < 0.36, String.format("%.1f%%", share * 100));
         int[][] around = RandomTeleport.neighbourChunks(-17, 40);
         check("the 3x3 chunks around a spot are found (block -17,40 is in chunk -2,2)", around.length == 9 && around[4][0] == -2 && around[4][1] == 2
                 && around[0][0] == -3 && around[0][1] == 1 && around[8][0] == -1 && around[8][1] == 3);
@@ -815,6 +862,7 @@ public final class GuardTest {
 
         dragonAndPingTests();
         obbyPvpTests(cfg);
+        backupTests();
 
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");

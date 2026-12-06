@@ -31,7 +31,8 @@ import java.util.UUID;
  *
  * Lands only in the overworld, on a solid block (treetops and ice included), with two free blocks
  * above it, never in or on water, lava, cactus, fire, magma or cobwebs, and never inside the ground.
- * Spots are spread evenly over the whole ring, so far regions come up as often as near ones. Keeps a
+ * The distance is a plain random number between min-range and max-range (near and far equally likely),
+ * in a random direction. Keeps a
  * stand-still warmup and a cooldown like Essentials, needs the same permission (essentials.tpr),
  * and the combat tag still blocks it (it runs after CombatTag's command check).
  */
@@ -87,9 +88,9 @@ final class RandomTeleport implements Listener {
     /** A random x,z at least minRange and at most maxRange blocks from the center. */
     int[] pick() {
         double angle = random.nextDouble() * Math.PI * 2;
-        // Even over the ring's area (not its radius), so far-away regions are as likely as near ones.
-        double r2 = (double) minRange * minRange + random.nextDouble() * ((double) maxRange * maxRange - (double) minRange * minRange);
-        double dist = Math.sqrt(r2);
+        // Distance is a plain random number between min and max, so every distance is equally likely
+        // (as near as far). The direction is random too.
+        double dist = minRange + random.nextDouble() * (maxRange - minRange);
         return new int[]{(int) Math.floor(centerX + Math.cos(angle) * dist), (int) Math.floor(centerZ + Math.sin(angle) * dist)};
     }
 

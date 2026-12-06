@@ -34,12 +34,14 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Player hits inside (`knockback-only-pvp`) are cancelled, and vanilla-style knockback, the hurt flash and the sound are applied by hand. That means no damage and no armor wear (Resistance V alone still wears armor). The half-second between hits is kept, and these hits don't start combat.
 
 **Safe /tpr.** Replaces EssentialsX's random teleport (`/tpr`, `/rtp`, `/wild` and their `e`/`essentials:` forms).
-- Lands only in the overworld, 7,500–100,000 blocks from spawn, spread evenly over that whole ring.
+- Lands only in the overworld, 7,500–100,000 blocks from spawn. The distance is a plain random number in that range (near and far equally likely), in a random direction.
 - Loads the 3x3 chunks around a spot before checking it, so trees have already generated there (no suffocating in a tree that grows in after you land).
 - Always on a solid block with two free blocks above it. Treetops and ice count.
 - Never in or on water, lava, cactus, magma, melting ice or cobwebs, and never inside the ground.
 - Tries up to 12 spots, then says so instead of landing somewhere bad.
 - Keeps a 5-second stand-still warmup and a 30-second cooldown, needs `essentials.tpr`, and the combat tag still blocks it.
+
+**Nightly backup.** At `backup.time` (server clock, default 09:30 = 4:30 AM Eastern on a UTC server) it runs `save-off` and `save-all flush`, zips the worlds and every plugin's data folder (no jars) into `backups/smp-<date>_<time>.zip` on a background thread, then `save-on`. Keeps the newest `keep` (default 7). The server keeps running. `/lgbackup` shows the last result and `/lgbackup now` makes one right away (ops). Plugin databases are copied while in use, so restore the worlds from these; they're a safety net for plugin data, not a perfect snapshot.
 
 **Changelog.** Update notes in `plugins/LiquidityGuard/changelog.json` (an example ships in the jar).
 - The first time a returning player joins after a new `version`, the join becomes the disconnect screen

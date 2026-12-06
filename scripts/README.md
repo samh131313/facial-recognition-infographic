@@ -64,6 +64,7 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | `wireguard_setup.sh` | Personal WireGuard VPN; `bash wireguard_setup.sh <device>` adds a device | yes, to add devices |
 | `turn_setup.sh` | coturn TURN server for Eaglercraft shared worlds and voice | one-time |
 | `mc_server_setup.sh` | The 24/7 Minecraft server: Paper 1.12.2 + EaglerXServer + Via*, in `/opt/minecraft/server`, systemd unit `minecraft` | one-time |
+| `site_backup.sh` | Nightly backup of the website's `/data` (consistent SQLite copies, keeps the newest 7 in `/opt/backups/site`). Install steps at the top of the file. | cron, nightly |
 | `mc_smp_setup.sh` | Survival settings: LuckPerms, EssentialsX teleport delays, homes, etc. (backups `*.bak-smp`) | careful: re-applies its settings |
 | `mc_features_setup.sh` | Voice chat, plus the 5-minute `liquidity-smp-stats` timer (downloads `smp_stats_export.py` from this branch) | one-time |
 | `server_tuneup.sh` | Swap file, Minecraft memory, other host tuning | safe |

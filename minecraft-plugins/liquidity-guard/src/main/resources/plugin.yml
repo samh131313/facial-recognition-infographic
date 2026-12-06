@@ -1,17 +1,21 @@
 name: LiquidityGuard
-version: 1.7.0
+version: 1.8.0
 main: net.liquidity.guard.LiquidityGuard
 api-version: '1.12'
 depend: [AuthMe]
-description: Hides inventories until AuthMe login, blocks teleports during PvP combat, keeps fire/air/falling/effects across a relog, freezes hunger in the spawn obby, provides a safe /tpr, shows update notes once before joining, prevents 1.12 dragon bugs, and adds /ping.
+description: Hides inventories until AuthMe login, blocks teleports during PvP combat, keeps fire/air/falling/effects across a relog, freezes hunger in the spawn obby, provides a safe /tpr, shows update notes once before joining, prevents 1.12 dragon bugs, adds /ping, and makes a nightly backup.
 commands:
   changelog:
     description: Shows the latest Liquidity SMP update notes.
     usage: /changelog
     aliases: [updates, whatsnew]
+  lgbackup:
+    description: Shows the last backup; /lgbackup now makes one right away.
+    usage: /lgbackup [now]
+    permission: liquidityguard.admin
 permissions:
   liquidityguard.admin:
-    description: /changelog reload
+    description: /changelog reload and /lgbackup
     default: op
   liquidityguard.combat.bypass:
     description: Not combat-tagged and can always teleport.
