@@ -7,6 +7,7 @@ Packs (each built twice: 1.9.4 = pack_format 1, 1.12.2 = pack_format 3):
   Liquidity-FPS-Lite      half-resolution block textures, animations frozen (weak Chromebooks)
   Liquidity-FPS-UltraLite quarter-resolution block textures, animations frozen (very weak ones)
   Liquidity-PvP-QoL       low fire, clearer water, no pumpkin blur, smaller lower shield (1.12)
+  Liquidity-HideOres      add-on: makes every ore invisible (normal inventory icons), for loot-only hunting
   Liquidity-LootFinder    add-on for the x-ray packs: neon chests, spawners, mineshafts, strongholds,
                           temples, monuments, fortresses (+ End cities on 1.12). Drawn here, no game art.
 
@@ -149,6 +150,20 @@ def ore_highlight(a):
                 els.append({'from': frm, 'to': to, 'faces': {face: {'uv': [0, 0, 16, 16], 'texture': '#line', 'cullface': face}}})
         src = 'redstone_ore' if ore == 'lit_redstone_ore' else ore
         files['models/block/%s.json' % ore] = json.dumps({'textures': {'ore': 'blocks/' + src, 'line': tex, 'particle': 'blocks/' + src}, 'elements': els}).encode()
+    for it in ORE_ITEMS:
+        if 'models/item/%s.json' % it in a:
+            files['models/item/%s.json' % it] = json.dumps({'parent': 'block/cube_all', 'textures': {'all': 'blocks/' + it}}).encode()
+    return files
+
+
+def hide_ores(a):
+    """Every ore block becomes invisible, like the x-ray filler; inventory icons stay normal."""
+    files = {}
+    for ore in ORES:
+        if 'models/block/%s.json' % ore not in a: continue
+        src = 'redstone_ore' if ore == 'lit_redstone_ore' else ore
+        files['models/block/%s.json' % ore] = json.dumps({'textures': {'particle': 'blocks/' + src, 'x': 'blocks/' + src},
+            'elements': [{'from': [8, 8, 8], 'to': [8, 8, 8], 'faces': {'up': {'uv': [0, 0, 0, 0], 'texture': '#x'}}}]}).encode()
     for it in ORE_ITEMS:
         if 'models/item/%s.json' % it in a:
             files['models/item/%s.json' % it] = json.dumps({'parent': 'block/cube_all', 'textures': {'all': 'blocks/' + it}}).encode()
@@ -311,6 +326,8 @@ PACKLIST = [  # name, title, description, builder, icon label, icon color
      qol, 'PVP QOL', (90, 30, 30)),
     ('Liquidity-LootFinder', 'Loot Finder (x-ray add-on)', 'Neon chests, spawners, mineshafts and other structures. Put it ABOVE an x-ray pack.',
      loot_finder, 'LOOT', (70, 10, 70)),
+    ('Liquidity-HideOres', 'Hide Ores (x-ray add-on)', 'Makes every ore invisible so only loot and structures show. Put it at the TOP; take it off to see ores again.',
+     hide_ores, 'NO ORES', (60, 60, 60)),
 ]
 
 
@@ -330,7 +347,7 @@ def block(version):
             '<p class="muted" style="margin-top:0">Install them the same way as the x-ray packs. Several can be on at once '
             '(for example FPS Lite + PvP Quality of Life); packs higher in the Selected list win. '
             'Ore Highlight shows ores on cave walls, not through stone. Loot Finder goes above X-Ray Classic or Outlines; '
-            'your own builds made of the highlighted blocks turn neon too while it is on.</p>'
+            'your own builds made of the highlighted blocks turn neon too while it is on. Add Hide Ores at the top for loot only.</p>'
             + ''.join(row(n + sfx, t, d) for n, t, d, *_ in PACKLIST) + '<!--/extra-packs-->')
 
 
