@@ -55,6 +55,7 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | 15 | `buildfight_install.py` | `.bak-buildfight` | Installs or updates Build Fight. It copies the folder and adds the routes, WebSocket and sidebar link. Its arguments are the `buildfight/` folder and the site folder. See `buildfight/README.md`. |
 | 16 | `chat_polish_v8.py` | `.bak-polish8` | Global AI always shown as "AI" (one colour); private per-viewer nicknames; per-user GIF favorites (files in `/data/mysite/gif_favorites/`); cloak tab uses an embedded Canvas icon |
 | 17 | `mc_changelog_site.py` | `.bak-changelog` | "SMP updates" page (`/smp-updates`) and sidebar app: every changelog from the Minecraft server, newest first (data via `smp_stats_export.py`) |
+| 18 | `mc_tpr_text.py` | `.bak-tprtext` | Updates the `/tpr` line in the SMP command help on both Minecraft pages to 7,500–100,000 blocks (LiquidityGuard 1.7) |
 
 ## 2. Server setup (run on the VPS host as root)
 

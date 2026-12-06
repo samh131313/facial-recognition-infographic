@@ -32,7 +32,7 @@ BLOCK = (
        ('/delhome name', 'delete a home')) +
     dd('Teleporting (5 s countdown, 45 s cooldown)',
        ('/spawn', 'go to spawn'),
-       ('/tpr', 'random spot 500 to 10,000 blocks away'),
+       ('/tpr', 'random safe spot 7,500 to 100,000 blocks away'),
        ('/tpa player', 'ask to teleport to someone'),
        ('/tpahere player', 'ask someone to teleport to you'),
        ('/tpaccept', 'accept a request'),
