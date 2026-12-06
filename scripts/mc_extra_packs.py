@@ -8,8 +8,9 @@ Packs (each built twice: 1.9.4 = pack_format 1, 1.12.2 = pack_format 3):
   Liquidity-FPS-UltraLite quarter-resolution block textures, animations frozen (very weak ones)
   Liquidity-PvP-QoL       low fire, clearer water, no pumpkin blur, smaller lower shield (1.12)
   Liquidity-HideOres      add-on: makes every ore invisible (normal inventory icons), for loot-only hunting
-  Liquidity-LootFinder    add-on for the x-ray packs: neon chests, spawners, mineshafts, strongholds,
-                          temples, monuments, fortresses (+ End cities on 1.12). Drawn here, no game art.
+  Liquidity-LootFinder    add-on for the x-ray packs: neon chests, chest minecarts, dispensers, item frames and
+                          spawners; strongholds, temples, monuments, fortresses, dungeons, End cities in soft
+                          colours; dim rails and cobwebs for mineshafts. Drawn here, no game art.
 
 The texture-based packs are derived from the game's own textures, so they are generated here from
 minecraft_game/client.html.gz (1.9.4) and client112.html.gz (1.12.2) instead of being stored in git.
@@ -219,9 +220,11 @@ def qol(a):
 
 
 # Loot Finder: colours picked to differ from Ore Highlight's ore colours.
-LOOT = {'loot': (255, 0, 255), 'spawner': (255, 120, 0), 'dungeon': (190, 255, 0), 'mine_wood': (210, 120, 40),
-        'rail': (255, 175, 60), 'web': (205, 160, 255), 'stronghold': (140, 60, 255), 'monument': (0, 175, 145),
-        'temple': (255, 105, 180), 'fortress': (255, 50, 120), 'endcity': (255, 175, 255)}
+# Loot (chests, minecarts, dispensers, item frames, spawners) is the loudest thing on screen. Structure blocks
+# get soft, greyed colours, mineshaft wood is left alone (mineshafts are huge), and rails/cobwebs are dim hints.
+LOOT = {'loot': (255, 0, 255), 'spawner': (255, 120, 0), 'dungeon': (130, 160, 70),
+        'rail': (150, 110, 60), 'web': (120, 105, 150), 'stronghold': (110, 90, 160), 'monument': (60, 130, 120),
+        'temple': (180, 110, 140), 'fortress': (170, 70, 100), 'endcity': (190, 150, 190)}
 
 
 def _dark(c, f=0.45): return tuple(int(v * f) for v in c)
@@ -268,7 +271,7 @@ def _sheet(w, h, col):
     im = Image.new('RGBA', (w, h), col + (255,)); d = ImageDraw.Draw(im)
     for x in range(0, w, 4):
         for y in range(0, h, 4):
-            if (x // 4 + y // 4) % 2: d.rectangle([x, y, x + 3, y + 3], fill=_light(col, .25) + (255,))
+            if (x // 4 + y // 4) % 2: d.rectangle([x, y, x + 3, y + 3], fill=_light(col, .6) + (255,))
     return im
 
 
@@ -282,7 +285,6 @@ def loot_finder(a):
     tex('bookshelf', _tile(LOOT['stronghold'], 'stripes')); tex('iron_bars', _shape('bars', LOOT['stronghold']))
     for n in ('endframe_side', 'endframe_top'): tex(n, _tile(LOOT['stronghold'], 'dots'))
     tex('endframe_eye', _tile((0, 255, 200), 'dots'))
-    tex('planks_oak', _tile(LOOT['mine_wood'], 'stripes'))
     tex('rail_normal', _shape('rail', LOOT['rail'])); tex('rail_normal_turned', _shape('rail_turned', LOOT['rail']))
     tex('web', _shape('web', LOOT['web'])); tex('mob_spawner', _shape('cage', LOOT['spawner']))
     for n in ('prismarine_rough', 'prismarine_bricks', 'prismarine_dark', 'sea_lantern', 'sponge', 'sponge_wet'):
@@ -298,7 +300,7 @@ def loot_finder(a):
     files = {k: png(v) for k, v in T.items()}
     # Full cubes without cullface or shading, so they show through the invisible x-ray filler from every side.
     cubes = {'mossy_cobblestone': 'cobblestone_mossy', 'stonebrick_normal': 'stonebrick', 'stonebrick_mossy': 'stonebrick_mossy',
-             'stonebrick_cracked': 'stonebrick_cracked', 'stonebrick_chiseled': 'stonebrick_carved', 'oak_planks': 'planks_oak',
+             'stonebrick_cracked': 'stonebrick_cracked', 'stonebrick_chiseled': 'stonebrick_carved',
              'prismarine_rough': 'prismarine_rough', 'prismarine_bricks': 'prismarine_bricks', 'prismarine_dark': 'prismarine_dark',
              'sea_lantern': 'sea_lantern', 'sponge': 'sponge', 'sponge_wet': 'sponge_wet', 'tnt': 'tnt_side',
              'sandstone_chiseled': 'sandstone_carved', 'nether_brick': 'nether_brick', 'bookshelf': 'bookshelf',
@@ -324,7 +326,7 @@ PACKLIST = [  # name, title, description, builder, icon label, icon color
      lambda a: fps(a, 4), 'FPS++', (10, 80, 30)),
     ('Liquidity-PvP-QoL', 'PvP Quality of Life', 'Low fire, clearer water and no pumpkin blur. On 1.12 also a smaller, lower shield.',
      qol, 'PVP QOL', (90, 30, 30)),
-    ('Liquidity-LootFinder', 'Loot Finder (x-ray add-on)', 'Neon chests, spawners, mineshafts and other structures. Put it ABOVE an x-ray pack.',
+    ('Liquidity-LootFinder', 'Loot Finder (x-ray add-on)', 'Neon chests and spawners; structures in soft colours. Put it ABOVE an x-ray pack.',
      loot_finder, 'LOOT', (70, 10, 70)),
     ('Liquidity-HideOres', 'Hide Ores (x-ray add-on)', 'Makes every ore invisible so only loot and structures show. Put it at the TOP; take it off to see ores again.',
      hide_ores, 'NO ORES', (60, 60, 60)),
