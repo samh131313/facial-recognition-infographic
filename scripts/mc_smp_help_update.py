@@ -26,14 +26,14 @@ BLOCK = (
        ('/register pass pass', 'first time only, pick a new password'),
        ('/login pass', 'every time you join (within 30 seconds)'),
        ('/changepassword old new', 'change your password')) +
-    dd('Homes (up to 3)',
+    dd('Homes (up to 6)',
        ('/sethome name', 'save a home where you stand'),
        ('/home name', 'go to a home'),
        ('/delhome name', 'delete a home')) +
-    dd('Teleporting (5 s countdown, 45 s cooldown)',
+    dd('Teleporting (stand still 5 s, 30 s cooldown)',
        ('/spawn', 'go to spawn'),
        ('/tpr', 'random safe spot 7,500 to 100,000 blocks away'),
-       ('/tpa player', 'ask to teleport to someone'),
+       ('/tpa player', 'ask to teleport to someone (expires after 2 minutes)'),
        ('/tpahere player', 'ask someone to teleport to you'),
        ('/tpaccept', 'accept a request'),
        ('/tpdeny', 'deny a request')) +
@@ -53,7 +53,7 @@ BLOCK = (
        ('/skin clear', 'reset your skin')) +
     '<details style="margin-top:8px"><summary>Rules and how it works</summary><ul>'
     '<li>PvP is on.</li><li><strong>You drop everything when you die</strong> (keepInventory is off).</li>'
-    '<li>Teleports need you to stand still 5 seconds, so you cannot escape a fight instantly.</li>'
+    '<li>Teleports need you to stand still 5 seconds, and none work for 10 seconds after a PvP hit, so you cannot escape a fight.</li>'
     '<li>The world is effectively unlimited.</li>'
     '<li>Always join with the <strong>same username</strong>, capitals included. Items, homes and password belong to that exact name.</li>'
     '</ul></details>'

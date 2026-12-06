@@ -56,6 +56,7 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | 16 | `chat_polish_v8.py` | `.bak-polish8` | Global AI always shown as "AI" (one colour); private per-viewer nicknames; per-user GIF favorites (files in `/data/mysite/gif_favorites/`); cloak tab uses an embedded Canvas icon |
 | 17 | `mc_changelog_site.py` | `.bak-changelog` | "SMP updates" page (`/smp-updates`) and sidebar app: every changelog from the Minecraft server, newest first (data via `smp_stats_export.py`) |
 | 18 | `mc_tpr_text.py` | `.bak-tprtext` | Updates the `/tpr` line in the SMP command help on both Minecraft pages to 7,500–100,000 blocks (LiquidityGuard 1.7) |
+| 19 | `mc_smp_help_numbers.py` | `.bak-helpnumbers` | SMP command help matches the real settings: 6 homes, 5 s + 30 s teleports, /tpa expires in 2 min, no teleports 10 s after a hit |
 
 ## 2. Server setup (run on the VPS host as root)
 
