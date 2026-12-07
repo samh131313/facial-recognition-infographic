@@ -1,5 +1,5 @@
 name: LiquidityGuard
-version: 1.8.0
+version: 1.8.1
 main: net.liquidity.guard.LiquidityGuard
 api-version: '1.12'
 depend: [AuthMe]

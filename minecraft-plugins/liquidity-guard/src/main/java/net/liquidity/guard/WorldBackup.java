@@ -60,7 +60,23 @@ final class WorldBackup implements CommandExecutor {
         List<String> w = cfg == null ? null : cfg.getStringList("worlds");
         this.worlds = (w == null || w.isEmpty()) ? Arrays.asList("world", "world_nether", "world_the_end") : w;
         this.pluginData = cfg == null || cfg.getBoolean("plugin-data", true);
-        this.lastRunDay = LocalDate.now(); // the first scheduled backup is tomorrow, not right after a restart
+        this.lastRunDay = lastBackupDay(folder); // a restart never skips a day: it goes by the newest backup on disk
+    }
+
+    /** Date of the newest smp-yyyy-MM-dd_HHmm.zip in the folder, or the day before yesterday if there is none. */
+    static LocalDate lastBackupDay(File dir) {
+        LocalDate best = LocalDate.now().minusDays(2);
+        File[] all = dir.listFiles((d, n) -> n.startsWith(PREFIX) && n.endsWith(".zip"));
+        if (all != null) {
+            for (File f : all) {
+                try {
+                    LocalDate day = LocalDate.parse(f.getName().substring(PREFIX.length(), PREFIX.length() + 10));
+                    if (day.isAfter(best)) best = day;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return best;
     }
 
     static LocalTime parseTime(String s) {

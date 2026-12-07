@@ -457,6 +457,16 @@ public final class GuardTest {
         check("keeps only the newest 7 backups (oldest removed first)", removed.size() == 3 && left.length == 7
                 && left[0].equals("smp-2026-11-04_0930.zip") && left[6].equals("smp-2026-12-06_0930.zip"), java.util.Arrays.toString(left));
         check("other files in the folder are left alone", new File(root, "backups/keep-me.txt").exists());
+        File empty = Files.createTempDirectory("lgempty").toFile();
+        check("with no backups yet, today's backup still runs after a restart", WorldBackup.lastBackupDay(empty).isBefore(java.time.LocalDate.now()));
+        File one = Files.createTempDirectory("lgone").toFile();
+        String todayIso = java.time.LocalDate.now().toString();
+        Files.write(new File(one, "smp-" + todayIso + "_0930.zip").toPath(), new byte[1]);
+        check("a restart after today's backup doesn't make a second one", WorldBackup.lastBackupDay(one).equals(java.time.LocalDate.now()));
+        File old = Files.createTempDirectory("lgold").toFile();
+        Files.write(new File(old, "smp-2026-12-06_0124.zip").toPath(), new byte[1]);
+        Files.write(new File(old, "smp-2026-12-05_0930.zip").toPath(), new byte[1]);
+        check("the newest backup date is used (restarts can't skip a day)", WorldBackup.lastBackupDay(old).equals(java.time.LocalDate.of(2026, 12, 6)));
     }
 
     public static void main(String[] args) throws Exception {
