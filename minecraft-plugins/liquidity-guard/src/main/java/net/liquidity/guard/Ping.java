@@ -29,8 +29,20 @@ final class Ping implements Listener {
         this.ping = ping;
     }
 
-    /** 1.12 has no API for ping: read EntityPlayer.ping through CraftPlayer.getHandle(). */
+    /**
+     * The player's round-trip time in ms. Modern Paper: Player#getPing(). Behind Velocity this is still the
+     * player's own latency, because Velocity relays the server's keep-alives to the client and back.
+     * Fallback (1.12 had no API): EntityPlayer.ping through CraftPlayer.getHandle().
+     */
     static int reflectPing(Player p) {
+        try {
+            int ms = p.getPing();
+            if (ms >= 0) {
+                return ms;
+            }
+        } catch (Throwable ignored) {
+            // older API without getPing(): fall through
+        }
         try {
             Method handle = p.getClass().getMethod("getHandle");
             Object nms = handle.invoke(p);
