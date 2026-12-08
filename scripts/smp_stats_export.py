@@ -13,6 +13,12 @@ Manual corrections: an optional JSON file (MC_STATS_ADJUST, default
 own stats files are never changed. Keys are player names (any case) or UUIDs, e.g.
   {"Ayanakoji": {"player_kills": -15}, "salami": {"deaths": -30}}
 Results never go below 0, and later kills/deaths keep counting on top of the offset.
+Two optional lists add to the underlying per-block / per-mob counts, so blocks mined, ores, diamonds,
+"most mined" and "most killed" all stay consistent with each other:
+  {"Salami": {"playtime_min": 600, "mined": {"stone": 500, "diamond_ore": 20}, "killed": {"Zombie": 40}}}
+"mined" uses 1.12 block ids without "minecraft." (stone, log, leaves, diamond_ore, ...);
+"killed" uses 1.12 entity names (Zombie, Skeleton, Spider, ...). "killed" does not change mob_kills
+on its own: add the same total to "mob_kills" if that number should rise too.
 """
 import glob
 import json
@@ -95,6 +101,20 @@ def load_adjustments():
     return {str(k).lower(): v for k, v in raw.items() if isinstance(v, dict)}
 
 
+def apply_raw_adjustments(d, uuid, name, adj):
+    """Adds "mined"/"killed" offsets to the raw stat counts before they are summarized."""
+    for key in (uuid.lower(), name.lower()):
+        entry = adj.get(key, {})
+        for field, prefix in (('mined', 'stat.mineBlock.minecraft.'), ('killed', 'stat.killEntity.')):
+            extra = entry.get(field)
+            if not isinstance(extra, dict):
+                continue
+            for k, delta in extra.items():
+                if isinstance(delta, int) and not isinstance(delta, bool):
+                    cur = d.get(prefix + str(k), 0)
+                    d[prefix + str(k)] = max(0, (cur if isinstance(cur, int) else 0) + delta)
+
+
 def apply_adjustments(p, uuid, adj):
     for key in (uuid.lower(), p['name'].lower()):
         for field, delta in adj.get(key, {}).items():
@@ -135,6 +155,7 @@ def main():
             d = json.load(open(f))
         except Exception:
             continue
+        apply_raw_adjustments(d, u, names.get(u, u[:8]), adj)
         s = summarize(d)
         adv = 0
         try:
