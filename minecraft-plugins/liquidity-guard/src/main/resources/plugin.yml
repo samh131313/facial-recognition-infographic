@@ -1,7 +1,7 @@
 name: LiquidityGuard
-version: 1.8.1
+version: 1.8.2-26.3-test
 main: net.liquidity.guard.LiquidityGuard
-api-version: '1.12'
+api-version: '26.3'
 depend: [AuthMe]
 description: Hides inventories until AuthMe login, blocks teleports during PvP combat, keeps fire/air/falling/effects across a relog, freezes hunger in the spawn obby, provides a safe /tpr, shows update notes once before joining, prevents 1.12 dragon bugs, adds /ping, and makes a nightly backup.
 commands:

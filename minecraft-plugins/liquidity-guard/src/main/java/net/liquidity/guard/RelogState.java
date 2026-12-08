@@ -91,7 +91,7 @@ final class RelogState implements Listener {
         yml.set("fall", (double) fall);
         List<String> list = new ArrayList<>();
         for (PotionEffect fx : effects) {
-            list.add(fx.getType().getId() + ":" + fx.getDuration() + ":" + fx.getAmplifier() + ":" + fx.isAmbient() + ":" + fx.hasParticles());
+            list.add(effectToken(fx.getType()) + ":" +fx.getDuration() + ":" + fx.getAmplifier() + ":" + fx.isAmbient() + ":" + fx.hasParticles());
         }
         yml.set("effects", list);
         try {
@@ -99,6 +99,43 @@ final class RelogState implements Listener {
         } catch (IOException ex) {
             log.log(Level.WARNING, "Couldn't save relog state for " + p.getName(), ex);
         }
+    }
+
+    /**
+     * Saved files hold the legacy numeric id (written by 1.12 and by 26.3 alike). Vanilla effects that
+     * exist in 1.12 kept their ids on modern servers; if an id ever stops resolving, fall back to the
+     * Bukkit name so a relog file never silently loses its effects.
+     */
+    /** Numeric id while the server still has getId() (readable by 1.12 too), else the Bukkit name. */
+    @SuppressWarnings("deprecation")
+    static String effectToken(PotionEffectType type) {
+        try {
+            Object id = PotionEffectType.class.getMethod("getId").invoke(type);
+            if (id instanceof Integer) {
+                return String.valueOf(id);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // getId() removed on this server
+        }
+        return type.getName();
+    }
+
+    @SuppressWarnings("deprecation")
+    static PotionEffectType effectType(String token) {
+        PotionEffectType type = null;
+        try {
+            type = PotionEffectType.getById(Integer.parseInt(token));
+        } catch (NumberFormatException | UnsupportedOperationException ignored) {
+            // not numeric / ids unsupported
+        }
+        if (type == null) {
+            try {
+                type = PotionEffectType.getByName(token);
+            } catch (RuntimeException ignored) {
+                // unknown name
+            }
+        }
+        return type;
     }
 
     @SuppressWarnings("deprecation")
@@ -132,7 +169,7 @@ final class RelogState implements Listener {
                 continue;
             }
             try {
-                PotionEffectType type = PotionEffectType.getById(Integer.parseInt(part[0]));
+                PotionEffectType type = effectType(part[0]);
                 if (type == null) {
                     continue;
                 }

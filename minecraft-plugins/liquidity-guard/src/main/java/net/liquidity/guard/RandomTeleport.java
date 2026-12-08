@@ -39,11 +39,25 @@ import java.util.UUID;
 final class RandomTeleport implements Listener {
 
     // Treetops (leaves) and ice are fine to stand on; these would hurt, trap or drop you.
-    static final Set<Material> BAD_GROUND = EnumSet.of(Material.WATER, Material.STATIONARY_WATER, Material.LAVA,
-            Material.STATIONARY_LAVA, Material.CACTUS, Material.FIRE, Material.MAGMA,
-            Material.WEB, Material.FROSTED_ICE, Material.BARRIER);
-    static final Set<Material> BAD_SPACE = EnumSet.of(Material.WATER, Material.STATIONARY_WATER, Material.LAVA,
-            Material.STATIONARY_LAVA, Material.FIRE, Material.WEB, Material.CACTUS, Material.PORTAL, Material.ENDER_PORTAL);
+    static final Set<Material> BAD_GROUND = materials("WATER", "STATIONARY_WATER", "LAVA",
+            "STATIONARY_LAVA", "CACTUS", "FIRE", "SOUL_FIRE", "MAGMA", "MAGMA_BLOCK",
+            "WEB", "COBWEB", "FROSTED_ICE", "BARRIER", "CAMPFIRE", "SOUL_CAMPFIRE",
+            "POWDER_SNOW", "SWEET_BERRY_BUSH", "POINTED_DRIPSTONE", "WITHER_ROSE");
+    static final Set<Material> BAD_SPACE = materials("WATER", "STATIONARY_WATER", "LAVA",
+            "STATIONARY_LAVA", "FIRE", "SOUL_FIRE", "WEB", "COBWEB", "CACTUS", "PORTAL", "ENDER_PORTAL",
+            "NETHER_PORTAL", "END_PORTAL", "END_GATEWAY", "POWDER_SNOW", "SWEET_BERRY_BUSH",
+            "WITHER_ROSE", "POINTED_DRIPSTONE", "CAMPFIRE", "SOUL_CAMPFIRE");
+
+    // Resolve enum names without Bukkit's legacy-name remapping, which needs a running server.
+    // This also keeps the existing 1.12 regression suite usable while testing modern Paper.
+    static Set<Material> materials(String... names) {
+        Set<Material> result = EnumSet.noneOf(Material.class);
+        for (String name : names) {
+            try { result.add(Material.valueOf(name)); }
+            catch (IllegalArgumentException ignored) { /* absent in this Minecraft version */ }
+        }
+        return result;
+    }
 
     private final Plugin plugin;
     private final boolean enabled;
@@ -117,8 +131,10 @@ final class RandomTeleport implements Listener {
             for (int[] c : neighbourChunks(xz[0], xz[1])) {
                 world.getChunkAt(c[0], c[1]);
             }
-            int y = world.getHighestBlockYAt(xz[0], xz[1]); // first free block above the top block
-            if (y < 2 || y > 250) {
+            // Modern Bukkit returns the top block, while legacy Bukkit returned the air above it.
+            // Start one block higher and let the existing downward scan normalize both cases.
+            int y = world.getHighestBlockYAt(xz[0], xz[1]) + 1;
+            if (y < 2 || y >= Math.max(256, world.getMaxHeight()) - 1) {
                 continue;
             }
             // Step down past anything that isn't solid ground (tall grass, snow layers, flowers...).
@@ -221,7 +237,7 @@ final class RandomTeleport implements Listener {
         if (p.teleport(to, PlayerTeleportEvent.TeleportCause.COMMAND)) {
             p.sendMessage(ChatColor.GREEN + "Teleported to " + to.getBlockX() + ", " + to.getBlockY() + ", " + to.getBlockZ() + ".");
             Material under = to.getWorld().getBlockAt(to.getBlockX(), to.getBlockY() - 1, to.getBlockZ()).getType();
-            if (under == Material.LEAVES || under == Material.LEAVES_2) {
+            if (under.name().equals("LEAVES") || under.name().equals("LEAVES_2") || under.name().endsWith("_LEAVES")) {
                 p.sendMessage(ChatColor.YELLOW + "You landed on a treetop. Careful getting down!");
             }
         } else {

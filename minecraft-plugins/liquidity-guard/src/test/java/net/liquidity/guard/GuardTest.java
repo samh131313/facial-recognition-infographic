@@ -26,6 +26,7 @@ import org.bukkit.inventory.PlayerInventory;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
+import org.bukkit.potion.PotionEffectType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -163,6 +164,7 @@ public final class GuardTest {
     /** Fake overworld for random teleport: column type decided by x (see terrain()). */
     static World TERRAIN_WORLD;
     static java.util.function.IntFunction<Material[]> TERRAIN; // x -> {ground, feet, head} at the surface
+    static boolean MODERN_HEIGHT = false;
 
     static final java.util.Set<String> LOADED_CHUNKS = new java.util.HashSet<>();
     static final boolean[] CHECKED_BEFORE_LOADED = {false};
@@ -172,12 +174,13 @@ public final class GuardTest {
         self[0] = (World) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{World.class}, (pr, m, a) -> {
             switch (m.getName()) {
                 case "getName": return "world";
+                case "getMaxHeight": return 320;
                 case "getChunkAt": LOADED_CHUNKS.add(a[0] + "," + a[1]); return null;
                 case "getHighestBlockYAt": {
                     for (int[] c : RandomTeleport.neighbourChunks((Integer) a[0], (Integer) a[1])) {
                         if (!LOADED_CHUNKS.contains(c[0] + "," + c[1])) CHECKED_BEFORE_LOADED[0] = true;
                     }
-                    return 70;
+                    return MODERN_HEIGHT ? 69 : 70;
                 }
                 case "getBlockAt": {
                     int x = (Integer) a[0], y = (Integer) a[1];
@@ -467,6 +470,46 @@ public final class GuardTest {
         Files.write(new File(old, "smp-2026-12-06_0124.zip").toPath(), new byte[1]);
         Files.write(new File(old, "smp-2026-12-05_0930.zip").toPath(), new byte[1]);
         check("the newest backup date is used (restarts can't skip a day)", WorldBackup.lastBackupDay(old).equals(java.time.LocalDate.of(2026, 12, 6)));
+    }
+
+    /** Modern-server shape: a Player that also has Paper's playHurtAnimation(float). */
+    public interface ModernHurt { void playHurtAnimation(float yaw); }
+
+    static void portingTests() {
+        System.out.println("26.3 porting");
+        final List<String> calls = new ArrayList<>();
+        Player legacy = (Player) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Player.class}, (pr, m, a) -> {
+            calls.add("legacy:" + m.getName());
+            return null;
+        });
+        SpawnZone.playHurt(legacy);
+        check("1.12 server: hurt flash uses EntityEffect.HURT", calls.size() == 1 && calls.get(0).equals("legacy:playEffect"), calls.toString());
+        calls.clear();
+        Player modern = (Player) Proxy.newProxyInstance(GuardTest.class.getClassLoader(), new Class[]{Player.class, ModernHurt.class}, (pr, m, a) -> {
+            calls.add("modern:" + m.getName());
+            return null;
+        });
+        SpawnZone.playHurt(modern);
+        check("26.x server: hurt flash uses playHurtAnimation, not the deprecated EntityEffect", calls.size() == 1 && calls.get(0).equals("modern:playHurtAnimation"), calls.toString());
+
+        check("relog effect: junk token is skipped, not thrown", RelogState.effectType("not-an-effect") == null);
+        check("relog effect: unknown numeric id is skipped", RelogState.effectType("9999") == null);
+        PotionEffectType fake = null;
+        try {
+            fake = new PotionEffectType(25) {
+                @Override public double getDurationModifier() { return 1; }
+                @Override public String getName() { return "LQ_TEST_EFFECT"; }
+                @Override public boolean isInstant() { return false; }
+                @Override public org.bukkit.Color getColor() { return org.bukkit.Color.WHITE; }
+            };
+            PotionEffectType.registerPotionEffectType(fake);
+        } catch (RuntimeException | AbstractMethodError ex) {
+            System.out.println("  (could not register a fake effect on this API: " + ex + ")");
+        }
+        if (fake != null && PotionEffectType.getById(25) == fake) {
+            check("relog effect: legacy numeric id from a 1.12 file resolves", RelogState.effectType("25") == fake);
+            check("relog effect: name fallback resolves", RelogState.effectType("LQ_TEST_EFFECT") == fake);
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -796,6 +839,10 @@ public final class GuardTest {
         TERRAIN = cx -> new Material[]{Material.LEAVES, Material.AIR, Material.AIR};
         Location tree = rtp.find(TERRAIN_WORLD);
         check("a forest of treetops is a valid landing area", tree != null && tree.getBlockY() == 70);
+        MODERN_HEIGHT = true;
+        Location modernTree = rtp.find(TERRAIN_WORLD);
+        check("modern highest-block semantics land above the block", modernTree != null && modernTree.getBlockY() == 70);
+        MODERN_HEIGHT = false;
         TERRAIN = cx -> new Material[]{Material.DIRT, Material.LONG_GRASS, Material.AIR};
         Location grassy = rtp.find(TERRAIN_WORLD);
         check("lands on top of the ground, centered on the block", grassy != null && grassy.getBlockY() == 70 && Math.abs(grassy.getX() % 1) == 0.5);
@@ -871,6 +918,7 @@ public final class GuardTest {
         check("a broken changelog.json keeps the previous notes", restarted.latest() == shipped + 1);
 
         dragonAndPingTests();
+        portingTests();
         obbyPvpTests(cfg);
         backupTests();
 

@@ -153,7 +153,7 @@ final class SpawnZone implements Listener {
         double strength = 0.4 + 0.5 * extra;
         Vector kb = new Vector(v.getX() / 2 + dx / len * strength, Math.min(0.4, v.getY() / 2 + 0.4), v.getZ() / 2 + dz / len * strength);
         victim.setVelocity(kb);
-        victim.playEffect(EntityEffect.HURT);
+        playHurt(victim);
         victim.getWorld().playSound(to, Sound.ENTITY_PLAYER_HURT, 1f, 1f);
         victim.setNoDamageTicks(victim.getMaximumNoDamageTicks());
     }
@@ -187,6 +187,23 @@ final class SpawnZone implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDeath(PlayerDeathEvent e) {
         real.remove(e.getEntity().getUniqueId()); // respawning gives full hunger anyway
+    }
+
+    /**
+     * Red hurt flash without damage. Modern Paper (1.19.4+, incl. 26.x) deprecates EntityEffect.HURT in
+     * favour of LivingEntity#playHurtAnimation(float); 1.12 only has the EntityEffect. Reflection keeps
+     * one source for both builds.
+     */
+    @SuppressWarnings("deprecation")
+    static void playHurt(Player victim) {
+        try {
+            java.lang.reflect.Method m = victim.getClass().getMethod("playHurtAnimation", float.class);
+            m.invoke(victim, 0f);
+            return;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // older server: fall through
+        }
+        victim.playEffect(EntityEffect.HURT);
     }
 
     void restoreEveryone() {
