@@ -288,9 +288,37 @@ PRESTART = r'''<script>
       });
   }
 
+  // --- tutorial off for everyone: only the "tutorialStep" line of the game's saved settings (_eaglercraft263.g = base64(gzip(options text))) ---
+  function gzText(text) {
+    var r = new Response(new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream("gzip")));
+    return r.arrayBuffer().then(function (ab) {
+      var a = new Uint8Array(ab), s = ""; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); });
+  }
+  function gunzText(b64) {
+    var raw = atob(b64), u = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+    return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+      .then(function (ab) { return new TextDecoder().decode(ab); });
+  }
+  function tutorialOff() {
+    var cur; try { cur = localStorage.getItem(NS + "g"); } catch (e) { return Promise.resolve(); }
+    if (typeof CompressionStream !== "function" || typeof DecompressionStream !== "function") return Promise.resolve();
+    // No saved settings yet (new profile): a minimal record; the game fills every other setting with its normal default (tested).
+    var p = cur ? gunzText(cur) : Promise.resolve("version:5023\ntutorialStep:none\n");
+    return p.then(function (text) {
+      if (/^tutorialStep:none\r?$/m.test(text)) return;
+      var next = /^tutorialStep:[^\n]*/m.test(text) ? text.replace(/^tutorialStep:[^\n]*/m, "tutorialStep:none")
+        : (!text || text.charAt(text.length - 1) === "\n" ? text : text + "\n") + "tutorialStep:none\n";
+      return gzText(next).then(function (b64) {
+        if (localStorage.getItem(NS + "g") !== cur) return;  // the game changed it meanwhile: leave it
+        localStorage.setItem(NS + "g", b64); log("tutorial switched off");
+      });
+    });
+  }
+
   // Never hold the game back for more than 4 s for the server list; the name step waits for the player.
   window.__lq263Ready = Promise.all([Promise.race([seedServers().catch(function (e) { log("seed: " + e); }),
-    new Promise(function (r) { setTimeout(r, 4000); })]), nameStep().catch(function (e) { log("name: " + e); })]);
+    new Promise(function (r) { setTimeout(r, 4000); })]), nameStep().catch(function (e) { log("name: " + e); }),
+    tutorialOff().catch(function (e) { log("tutorial: " + e); })]);
 
   // --- in-memory code patch: the client must not re-insert its pinned outside servers ---
   function hex(s) { var a = new Uint8Array(s.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
@@ -516,9 +544,10 @@ def patch_app(s):
 
 def main():
     html = patch_game(load_game())
+    game_only = '--game-only' in sys.argv   # regenerate client263.html.gz only; leave flask_app.py (page, launcher, routes) alone
     app = os.path.join(SITE, 'flask_app.py')
     s = open(app, encoding='utf-8').read()
-    new = patch_app(s)          # validates every anchor before anything is written
+    new = s if game_only else patch_app(s)   # validates every anchor before anything is written
     compile(new, app, 'exec')   # validate Python before changing either generated file
     out = os.path.join(SITE, 'minecraft_game', 'client263.html.gz')
     data = gzip.compress(html.encode('utf-8'), compresslevel=6, mtime=0)
