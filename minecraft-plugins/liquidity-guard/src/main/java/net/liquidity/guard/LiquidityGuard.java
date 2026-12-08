@@ -15,6 +15,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
  * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
+ * - {@link AdvancementGuard}: no advancement chat announcements before AuthMe login (Paper 1.16.5+).
  * - {@link WorldBackup}: nightly zip of the worlds and plugin data while the server runs; /lgbackup.
  */
 public final class LiquidityGuard extends JavaPlugin {
@@ -42,6 +43,10 @@ public final class LiquidityGuard extends JavaPlugin {
                 p -> AuthMeApi.getInstance().isAuthenticated(p)), this);
         Bukkit.getPluginManager().registerEvents(new DragonGuard(this, getDataFolder(), getLogger(),
                 getConfig().getBoolean("dragon-guard.already-beaten", true)), this);
+        AdvancementGuard advancementGuard = new AdvancementGuard(p -> AuthMeApi.getInstance().isAuthenticated(p));
+        if (advancementGuard.active()) {
+            Bukkit.getPluginManager().registerEvents(advancementGuard, this);
+        }
         Bukkit.getPluginManager().registerEvents(new Ping(Ping::reflectPing), this);
         Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
