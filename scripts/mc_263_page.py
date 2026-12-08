@@ -224,9 +224,73 @@ PRESTART = r'''<script>
       };
     });
   }
-  // Never hold the game back for more than 4 s.
-  window.__lq263Ready = Promise.race([seedServers().catch(function (e) { log("seed: " + e); }),
-    new Promise(function (r) { setTimeout(r, 4000); })]);
+  // --- first launch: the player's name, never a random one (never overwrites an existing 26.3 name) ---
+  function validName(n) { return typeof n === "string" && /^[A-Za-z0-9_]{3,16}$/.test(n); }
+  function b64Name(k) {
+    try { var v = localStorage.getItem(k); if (!v) return null; var n = decodeURIComponent(escape(atob(v))); return validName(n) ? n : null; }
+    catch (e) { return null; }
+  }
+  function name112() {
+    try {
+      var v = localStorage.getItem("_eaglercraft112.p");
+      if (!v || typeof DecompressionStream !== "function") return Promise.resolve(null);
+      var b = Uint8Array.from(atob(v), function (c) { return c.charCodeAt(0); });
+      return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+        .then(function (raw) { var f = field(readNBT(raw).root, "username"); return f && f.t === 8 && validName(f.v) ? f.v : null; })
+        .catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function askName() {
+    return new Promise(function (done) {
+      function show() {
+        var box = document.createElement("div");
+        box.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;font:16px/1.5 system-ui,sans-serif");
+        box.innerHTML = '<form style="max-width:360px;padding:24px;background:#1d1f24;border:1px solid #333;border-radius:12px">' +
+          '<h2 style="margin:0 0 8px;font-size:20px">Choose your username</h2>' +
+          '<p style="margin:0 0 12px;color:#aaa">Already play on Liquidity SMP? Use the same name, capitals included: your items, homes and password belong to it.</p>' +
+          '<input name="n" maxlength="16" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;padding:8px;font-size:16px;border-radius:6px;border:1px solid #555;background:#000;color:#fff">' +
+          '<p class="e" style="min-height:1.5em;margin:6px 0;color:#f88;font-size:14px"></p>' +
+          '<button style="padding:8px 16px;font-size:16px;border-radius:6px">Start</button></form>';
+        document.body.appendChild(box);
+        var f = box.querySelector("form"), inp = f.n, err = box.querySelector(".e");
+        inp.focus();
+        inp.oninput = function () { err.textContent = ""; };
+        f.onsubmit = function (ev) {
+          ev.preventDefault();
+          var n = inp.value.trim();
+          if (!validName(n)) { err.textContent = "3 to 16 letters, numbers or _"; return; }
+          box.remove(); done(n);
+        };
+      }
+      if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
+    });
+  }
+  function i32b(n) { return Uint8Array.of(n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255); }
+  function writeProfile(n) {
+    // Same record the game writes on "Done" (_eaglercraft263.p, uncompressed NBT, base64); default skin.
+    var doc = { name: "", root: [
+      { n: "capes", t: 9, v: { et: 0, items: [] } }, { n: "presetCape", t: 3, v: i32b(0) }, { n: "customCape", t: 3, v: i32b(-1) },
+      { n: "skins", t: 9, v: { et: 0, items: [] } }, { n: "username", t: 8, v: n },
+      { n: "hideDefaultUsernameWarning26", t: 1, v: Uint8Array.of(1) },
+      { n: "presetSkin", t: 3, v: i32b(0) }, { n: "customSkin", t: 3, v: i32b(-1) }] };
+    var b = writeNBT(doc), s = "";
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    localStorage.setItem(NS + "p", btoa(s));
+    localStorage.setItem(NS + "username", btoa(n));
+  }
+  function nameStep() {
+    // Only on a true first launch: no 26.3 profile at all. An existing profile is never changed.
+    try { if (localStorage.getItem(NS + "p")) return Promise.resolve(); } catch (e) { return Promise.resolve(); }
+    return name112().then(function (n) { return n || b64Name("_eaglercraftX.username"); })
+      .then(function (n) { return n ? (log("username taken from this browser's 1.12/1.9 profile"), n) : askName(); })
+      .then(function (n) {
+        try { if (!localStorage.getItem(NS + "p")) writeProfile(n); } catch (e) { log("profile: " + e); }
+      });
+  }
+
+  // Never hold the game back for more than 4 s for the server list; the name step waits for the player.
+  window.__lq263Ready = Promise.all([Promise.race([seedServers().catch(function (e) { log("seed: " + e); }),
+    new Promise(function (r) { setTimeout(r, 4000); })]), nameStep().catch(function (e) { log("name: " + e); })]);
 
   // --- in-memory code patch: the client must not re-insert its pinned outside servers ---
   function hex(s) { var a = new Uint8Array(s.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
