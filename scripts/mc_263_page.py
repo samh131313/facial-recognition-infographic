@@ -288,6 +288,29 @@ PRESTART = r'''<script>
       });
   }
 
+  // --- C3 camera flicks: with pointer lock, Chrome sometimes reports one mousemove with a huge bogus movementX/Y
+  // (jumps out of near-standstill, or right after the lock starts). Zero only such single spikes before the game
+  // reads them; every normal event passes through unchanged, so sensitivity stays the same. ---
+  (function () {
+    var SPIKE = 250, CALM = 40, lastT = 0, lastM = 0, lockT = 0, dropped = 0;
+    document.addEventListener("pointerlockchange", function () { lockT = performance.now(); lastT = 0; lastM = 0; }, true);
+    window.addEventListener("mousemove", function (e) {
+      if (!document.pointerLockElement) return;
+      var dx = e.movementX || 0, dy = e.movementY || 0, m = Math.max(Math.abs(dx), Math.abs(dy)), t = e.timeStamp || performance.now();
+      var fromRest = !lastT || t - lastT > 60 || lastM <= CALM, justLocked = t - lockT < 120;
+      lastT = t;
+      if ((m >= SPIKE && fromRest) || (justLocked && m >= 120)) {
+        try {
+          Object.defineProperty(e, "movementX", { value: 0, configurable: true });
+          Object.defineProperty(e, "movementY", { value: 0, configurable: true });
+        } catch (x) { return; }
+        if (++dropped <= 20) log("mouse spike ignored: " + dx + "," + dy);
+        return;
+      }
+      lastM = m;
+    }, true);
+  })();
+
   // --- tutorial off for everyone: only the "tutorialStep" line of the game's saved settings (_eaglercraft263.g = base64(gzip(options text))) ---
   function gzText(text) {
     var r = new Response(new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream("gzip")));
