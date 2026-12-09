@@ -10,6 +10,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  *   so someone joining under their name can't see it.
  * - {@link CombatTag}: after PvP, teleport commands are blocked for a few seconds.
  * - {@link DragonGuard}: no extra dragon eggs or duplicate dragons (1.12 bugs).
+ * - {@link LegacyDepth}: 1.12/1.9 clients can't mine below y=0 (invisible to them) and are lifted out if they get there.
  * - {@link Ping}: /ping and /ping <player> in ms for everyone.
  * - {@link Coords}: saved, opt-in block coordinates and facing on the action bar.
  * - {@link Fullbright}: /fullbright (/fb, /nv), saved per player: infinite hidden Night Vision.
@@ -52,6 +53,10 @@ public final class LiquidityGuard extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(advancementGuard, this);
         }
         Bukkit.getPluginManager().registerEvents(new Ping(Ping::reflectPing), this);
+        if (getConfig().getBoolean("legacy-depth.enabled", true)) {
+            Bukkit.getPluginManager().registerEvents(new LegacyDepth(LegacyDepth.viaProtocol(),
+                    p -> AuthMeApi.getInstance().isAuthenticated(p)), this);
+        }
         coords = new Coords(getDataFolder(), getLogger(), p -> AuthMeApi.getInstance().isAuthenticated(p), Coords.paperActionBar());
         getCommand("coords").setExecutor(coords);
         coords.start(this);

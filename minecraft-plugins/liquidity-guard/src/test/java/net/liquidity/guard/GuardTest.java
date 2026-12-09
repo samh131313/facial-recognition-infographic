@@ -952,6 +952,7 @@ public final class GuardTest {
         System.out.println();
         CoordsTest.run();
         FullbrightTest.run();
+        LegacyDepthTest.run();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

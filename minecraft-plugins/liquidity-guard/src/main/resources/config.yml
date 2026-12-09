@@ -112,3 +112,7 @@ backup:
   folder: backups
   worlds: [world, world_nether, world_the_end]
   plugin-data: true
+
+# 1.12/1.9 players (through ViaBackwards) can't see below y=0 in the 26.3 overworld: block mining there and lift them out.
+legacy-depth:
+  enabled: true
