@@ -79,6 +79,8 @@ spawn-zone:
   min-food-to-sprint: 7
   # Player hits inside the obby: knockback only, no damage and no armor wear.
   knockback-only-pvp: true
+  # No durability loss for any items inside this inner box; outer buffer and survival stay normal.
+  no-durability-loss: true
 
 # Safe random teleport. Replaces EssentialsX's /tpr (and /rtp, /wild, ...). Overworld only; lands on solid
 # ground, treetops or ice, never in water/lava/cactus/magma or inside blocks. The distance is a plain random

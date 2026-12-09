@@ -32,6 +32,7 @@ Combat ends on death or when the timer runs out. Permission `liquidityguard.comb
 - Everyone can sprint. The client only allows sprinting above food 6, so a player below that is shown 7 while inside.
 - Their real hunger is put back when they leave, log out or the plugin stops. Exhaustion is held at 0 inside.
 - Player hits inside (`knockback-only-pvp`) are cancelled, and vanilla-style knockback, the hurt flash and the sound are applied by hand. That means no damage and no armor wear (Resistance V alone still wears armor). The half-second between hits is kept, and these hits don't start combat.
+- All item durability loss is cancelled inside the inner obby (`no-durability-loss`, default true, including existing configs). Tools, weapons, armor, shields and elytra stay unchanged; the outer buffer and survival retain normal durability use.
 
 **Safe /tpr.** Replaces EssentialsX's random teleport (`/tpr`, `/rtp`, `/wild` and their `e`/`essentials:` forms).
 - Lands only in the overworld, 7,500–100,000 blocks from spawn. The distance is a plain random number in that range (near and far equally likely), in a random direction.

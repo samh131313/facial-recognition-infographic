@@ -413,6 +413,31 @@ public final class GuardTest {
         PlayerCommandPreprocessEvent sp = new PlayerCommandPreprocessEvent(target.player, "/spawn");
         tag.onCommand(sp);
         check("obby hits still don't start combat", !sp.isCancelled());
+        for (Material material : new Material[]{Material.DIAMOND_PICKAXE, Material.DIAMOND_SWORD,
+                Material.DIAMOND_CHESTPLATE, Material.BOW, Material.ELYTRA, Material.SHIELD,
+                Material.FISHING_ROD, Material.FLINT_AND_STEEL, Material.SHEARS}) {
+            org.bukkit.event.player.PlayerItemDamageEvent wear = new org.bukkit.event.player.PlayerItemDamageEvent(target.player, it(material, 1), 1);
+            zone.onItemDamage(wear);
+            check("inner obby prevents durability loss: " + material, wear.isCancelled());
+        }
+        org.bukkit.event.player.PlayerItemDamageEvent normalWear = new org.bukkit.event.player.PlayerItemDamageEvent(outside.player, it(Material.DIAMOND_PICKAXE, 1), 1);
+        zone.onItemDamage(normalWear);
+        check("survival durability remains normal", !normalWear.isCancelled());
+        outside.x = 41;
+        normalWear = new org.bukkit.event.player.PlayerItemDamageEvent(outside.player, it(Material.DIAMOND_PICKAXE, 1), 1);
+        zone.onItemDamage(normalWear);
+        check("outer buffer does not receive free durability", !normalWear.isCancelled());
+        YamlConfiguration disabled = new YamlConfiguration();
+        disabled.set("enabled", false);
+        SpawnZone disabledZone = new SpawnZone(null, disabled);
+        org.bukkit.event.player.PlayerItemDamageEvent disabledWear = new org.bukkit.event.player.PlayerItemDamageEvent(target.player, it(Material.DIAMOND_SWORD, 1), 1);
+        disabledZone.onItemDamage(disabledWear);
+        check("disabled spawn zone does not cancel durability", !disabledWear.isCancelled());
+        disabled.set("enabled", true); disabled.set("no-durability-loss", false);
+        SpawnZone optedOut = new SpawnZone(null, disabled);
+        disabledWear = new org.bukkit.event.player.PlayerItemDamageEvent(target.player, it(Material.DIAMOND_SWORD, 1), 1);
+        optedOut.onItemDamage(disabledWear);
+        check("durability protection can be disabled explicitly", !disabledWear.isCancelled());
     }
 
     static void backupTests() throws Exception {

@@ -18,6 +18,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.HashMap;
@@ -40,6 +41,7 @@ final class SpawnZone implements Listener {
     private final int[] max = new int[3];
     private final int sprintFood;
     private final boolean noDamagePvp;
+    private final boolean noDurabilityLoss;
     /** Real food level of each player currently inside. */
     private final Map<UUID, Integer> real = new HashMap<>();
 
@@ -58,6 +60,7 @@ final class SpawnZone implements Listener {
         }
         this.sprintFood = cfg == null ? 7 : Math.max(0, Math.min(20, cfg.getInt("min-food-to-sprint", 7)));
         this.noDamagePvp = cfg == null || cfg.getBoolean("knockback-only-pvp", true);
+        this.noDurabilityLoss = cfg == null || cfg.getBoolean("no-durability-loss", true);
     }
 
     void start() {
@@ -156,6 +159,14 @@ final class SpawnZone implements Listener {
         playHurt(victim);
         victim.getWorld().playSound(to, Sound.ENTITY_PLAYER_HURT, 1f, 1f);
         victim.setNoDamageTicks(victim.getMaximumNoDamageTicks());
+    }
+
+    /** No tool, weapon, armor or other item wear inside the inner obby, including existing profiles. */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onItemDamage(PlayerItemDamageEvent e) {
+        if (enabled && noDurabilityLoss && inside(e.getPlayer().getLocation())) {
+            e.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
