@@ -9,6 +9,11 @@ commands:
     description: Toggles saved block coordinates and facing on your action bar.
     usage: /coords
     permission: liquidityguard.coords
+  fullbright:
+    description: Toggles saved fullbright (hidden infinite Night Vision).
+    usage: /fullbright
+    aliases: [fb, nv]
+    permission: liquidityguard.fullbright
   changelog:
     description: Shows the latest Liquidity SMP update notes.
     usage: /changelog
@@ -20,6 +25,9 @@ commands:
 permissions:
   liquidityguard.coords:
     description: Toggle your coordinate display.
+    default: true
+  liquidityguard.fullbright:
+    description: Toggle fullbright.
     default: true
   liquidityguard.admin:
     description: /changelog reload and /lgbackup

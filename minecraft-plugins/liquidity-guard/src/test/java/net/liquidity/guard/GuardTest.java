@@ -150,6 +150,7 @@ public final class GuardTest {
                 case "isDead": return f.dead;
                 case "getActivePotionEffects": return new ArrayList<>(f.effects.values());
                 case "addPotionEffect": { org.bukkit.potion.PotionEffect fx = (org.bukkit.potion.PotionEffect) a[0]; f.effects.put(fx.getType().getId(), fx); return true; }
+                case "removePotionEffect": f.effects.remove(((org.bukkit.potion.PotionEffectType) a[0]).getId()); return null;
                 case "hashCode": return f.id.hashCode();
                 case "equals": return pr == a[0];
                 case "toString": return "Fake(" + f.name + ")";
@@ -950,6 +951,7 @@ public final class GuardTest {
 
         System.out.println();
         CoordsTest.run();
+        FullbrightTest.run();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

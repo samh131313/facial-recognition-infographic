@@ -49,7 +49,16 @@ final class CoordsTest {
         }
         GuardTest.check("negative yaw wraps east", Coords.format(new Location(null, 0, 64, 0, -90, 0)).endsWith("| E"));
         GuardTest.check("full turn wraps south", Coords.format(new Location(null, 0, 64, 0, 360, 0)).endsWith("| S"));
-        GuardTest.check("twice per second at normal TPS", Coords.PERIOD_TICKS == 10L);
+        GuardTest.check("checks ~10x per second", Coords.PERIOD_TICKS == 2L);
+        auth[0] = true; a.online = true; a.x = 12.9;
+        Coords quick = new Coords(Files.createTempDirectory("guard-coords-quick-").toFile(), log, p -> true, (p, text) -> bars.add(text));
+        quick.onCommand(a.player, null, "coords", new String[0]); bars.clear();
+        quick.refresh(Arrays.asList(a.player)); quick.refresh(Arrays.asList(a.player)); quick.refresh(Arrays.asList(a.player));
+        GuardTest.check("unchanged position sends once, not every pass", bars.size() == 1);
+        a.x = 20.5; quick.refresh(Arrays.asList(a.player));
+        GuardTest.check("a moved block sends at once", bars.size() == 2 && bars.get(1).contains("X: 20"));
+        for (int i = 0; i < Coords.KEEPALIVE_PASSES; i++) quick.refresh(Arrays.asList(a.player));
+        GuardTest.check("unchanged text is resent about once a second", bars.size() == 3);
         File bad = Files.createTempDirectory("guard-coords-save-fail-").toFile();
         Coords unsavable = new Coords(bad, log, p -> true, (p, text) -> bars.add(text));
         Files.write(new File(bad, "coords.yml.tmp").toPath(), new byte[0]);

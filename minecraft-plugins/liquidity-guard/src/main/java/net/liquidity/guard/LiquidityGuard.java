@@ -12,6 +12,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link DragonGuard}: no extra dragon eggs or duplicate dragons (1.12 bugs).
  * - {@link Ping}: /ping and /ping <player> in ms for everyone.
  * - {@link Coords}: saved, opt-in block coordinates and facing on the action bar.
+ * - {@link Fullbright}: /fullbright (/fb, /nv), saved per player: infinite hidden Night Vision.
  * - {@link Changelog}: update notes shown once, before joining; /changelog.
  * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
@@ -24,6 +25,7 @@ public final class LiquidityGuard extends JavaPlugin {
     private LoginInventoryGuard inventoryGuard;
     private SpawnZone spawnZone;
     private Coords coords;
+    private Fullbright fullbright;
 
     @Override
     public void onEnable() {
@@ -53,6 +55,10 @@ public final class LiquidityGuard extends JavaPlugin {
         coords = new Coords(getDataFolder(), getLogger(), p -> AuthMeApi.getInstance().isAuthenticated(p), Coords.paperActionBar());
         getCommand("coords").setExecutor(coords);
         coords.start(this);
+        fullbright = new Fullbright(this, getDataFolder(), getLogger(), p -> AuthMeApi.getInstance().isAuthenticated(p));
+        getCommand("fullbright").setExecutor(fullbright);
+        Bukkit.getPluginManager().registerEvents(fullbright, this);
+        fullbright.start();
         Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
@@ -70,6 +76,7 @@ public final class LiquidityGuard extends JavaPlugin {
     @Override
     public void onDisable() {
         if (coords != null) coords.stop();
+        if (fullbright != null) fullbright.stop();
         if (spawnZone != null) {
             spawnZone.restoreEveryone();
         }

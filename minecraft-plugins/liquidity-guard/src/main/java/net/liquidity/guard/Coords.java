@@ -28,7 +28,10 @@ import java.util.logging.Logger;
 
 /** Opt-in coordinates, keyed by UUID and independent of player/world files. */
 final class Coords implements CommandExecutor {
-    static final long PERIOD_TICKS = 10L;
+    static final long PERIOD_TICKS = 2L; // ~10 checks/s; a packet goes out only when the text changes
+    static final int KEEPALIVE_PASSES = 10; // resend unchanged text ~1/s so the action bar never fades
+    private final java.util.Map<UUID, String> lastText = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Integer> idle = new java.util.HashMap<>();
     private static final String[] FACING = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
     private final File file;
     private final Logger logger;
@@ -91,7 +94,17 @@ final class Coords implements CommandExecutor {
     void refresh(Iterable<? extends Player> players) {
         for (Player player : players) {
             if (enabled(player.getUniqueId()) && player.isOnline() && authenticated.test(player)) {
-                actionBar.accept(player, format(player.getLocation()));
+                String text = format(player.getLocation());
+                UUID id = player.getUniqueId();
+                int quiet = idle.merge(id, 1, Integer::sum);
+                if (!text.equals(lastText.get(id)) || quiet >= KEEPALIVE_PASSES) {
+                    lastText.put(id, text);
+                    idle.put(id, 0);
+                    actionBar.accept(player, text);
+                }
+            } else {
+                lastText.remove(player.getUniqueId());
+                idle.remove(player.getUniqueId());
             }
         }
     }
@@ -114,6 +127,7 @@ final class Coords implements CommandExecutor {
             sender.sendMessage("Could not save your coordinate setting. Please try again.");
             return true;
         }
+        lastText.remove(id); idle.remove(id);
         actionBar.accept(player, wasEnabled ? "" : format(player.getLocation()));
         sender.sendMessage("Coordinates " + (wasEnabled ? "off." : "on."));
         return true;
