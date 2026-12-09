@@ -326,14 +326,17 @@ PRESTART = r'''<script>
     var cur; try { cur = localStorage.getItem(NS + "g"); } catch (e) { return Promise.resolve(); }
     if (typeof CompressionStream !== "function" || typeof DecompressionStream !== "function") return Promise.resolve();
     // No saved settings yet (new profile): a minimal record; the game fills every other setting with its normal default (tested).
-    var p = cur ? gunzText(cur) : Promise.resolve("version:5023\ntutorialStep:none\n");
+    var p = cur ? Promise.resolve().then(function () { return gunzText(cur); }) : Promise.resolve("version:5023\ntutorialStep:none\n");
     return p.then(function (text) {
-      if (/^tutorialStep:none\r?$/m.test(text)) return;
       var next = /^tutorialStep:[^\n]*/m.test(text) ? text.replace(/^tutorialStep:[^\n]*/m, "tutorialStep:none")
         : (!text || text.charAt(text.length - 1) === "\n" ? text : text + "\n") + "tutorialStep:none\n";
+      // Native 26.3: -1 follows GUI Scale; 0 uses the separate debug Auto size.
+      next = /^debugGuiScale:[^\n]*/m.test(next) ? next.replace(/^debugGuiScale:[^\n]*/m, "debugGuiScale:-1")
+        : (next.charAt(next.length - 1) === "\n" ? next : next + "\n") + "debugGuiScale:-1\n";
+      if (next === text && cur) return;
       return gzText(next).then(function (b64) {
         if (localStorage.getItem(NS + "g") !== cur) return;  // the game changed it meanwhile: leave it
-        localStorage.setItem(NS + "g", b64); log("tutorial switched off");
+        localStorage.setItem(NS + "g", b64); log("tutorial off; F3 follows GUI Scale");
       });
     });
   }
@@ -432,24 +435,24 @@ PACKS = ('<section class="card" id="packsCard"><h2>Resource packs</h2>'
          '<a href="/minecraft">Minecraft 1.9.4</a>. Fullbright is not available on 26.3 either: 26.3 resets the '
          'brightness to its normal maximum.</p></section>')
 PAGE_REPS = [
-    ('<title>Liquidity — Minecraft 1.12.2</title>', '<title>Liquidity — Minecraft 26.3</title>'),
+    ('<title>Liquidity â€” Minecraft 1.12.2</title>', '<title>Liquidity â€” Minecraft 26.3</title>'),
     ('<h1>Minecraft 1.12.2</h1>', '<h1>Minecraft 26.3</h1>'),
-    ('<small>Eaglercraft 1.12.2 · browser edition (WASM)</small>', '<small>Eaglercraft 26.3 · browser edition (WASM-GC)</small>'),
+    ('<small>Eaglercraft 1.12.2 Â· browser edition (WASM)</small>', '<small>Eaglercraft 26.3 Â· browser edition (WASM-GC)</small>'),
     ('<script src="/minecraft-1.12/launcher.js">', '<script src="/minecraft-26.3/launcher.js">'),
     ('<li>Press <strong>Esc</strong> and choose <strong>Invite</strong>.</li>'
      '<li>Choose your world settings, then press <strong>Start Shared World</strong>.</li>'
      '<li>Send your friends the <strong>join code</strong> shown in game chat. Keep the world open while they play.</li>',
-     '<li>Press <strong>Esc</strong> and choose <strong>World Options…</strong>.</li>'
+     '<li>Press <strong>Esc</strong> and choose <strong>World Optionsâ€¦</strong>.</li>'
      '<li>Set <strong>Relay LAN</strong> to <strong>ON</strong> and press <strong>Apply Changes</strong>.</li>'
      '<li>Send your friends the <strong>join code</strong> shown in game chat (press <strong>T</strong> to see it again). '
      'Keep the world open while they play.</li>'),
-    ('<li>Choose <strong>Multiplayer → Direct Connect → Join Shared World</strong>.</li>',
-     '<li>Choose <strong>Singleplayer → Join LAN World</strong>.</li>'),
+    ('<li>Choose <strong>Multiplayer â†’ Direct Connect â†’ Join Shared World</strong>.</li>',
+     '<li>Choose <strong>Singleplayer â†’ Join LAN World</strong>.</li>'),
     ('<p>This game comes with the Liquidity relay as its default. If you previously changed relays, open '
-     '<strong>Multiplayer → Network Settings</strong>, add this address and select it as the primary/default relay '
+     '<strong>Multiplayer â†’ Network Settings</strong>, add this address and select it as the primary/default relay '
      'on both devices.</p>',
-     '<p>This page makes the Liquidity relay the game’s only relay every time it starts. You can see it under '
-     '<strong>Multiplayer → Relays</strong> (top left).</p>'),
+     '<p>This page makes the Liquidity relay the gameâ€™s only relay every time it starts. You can see it under '
+     '<strong>Multiplayer â†’ Relays</strong> (top left).</p>'),
 ]
 LAUNCHER_REPS = [("new URL('/minecraft/beta/',location.href)", "new URL('/minecraft/263/',location.href)")]
 FULLBRIGHT_RE = re.compile(r"const fbKey=.*?fbApply\(\)\.catch\(\(\)=>\{\}\)\.finally\(fbShow\);\n")
