@@ -288,6 +288,54 @@ PRESTART = r'''<script>
       });
   }
 
+  // Fullscreen belongs to the top document even when the game is in a same-origin iframe.
+  // Only Esc is captured, only while this game owns DOM fullscreen. Chromium retains long-Esc exit.
+  (function () {
+    var host = window, outerFrame = null;
+    try {
+      while (host.parent !== host) {
+        var parent = host.parent; void parent.document;
+        outerFrame = host.frameElement; host = parent;
+      }
+    } catch (e) { return; }
+    var doc = host.document, keyboard = host.navigator.keyboard;
+    if (!keyboard || typeof keyboard.lock !== "function") return;
+    var pending = false, locked = false, gone = false, failures = 0;
+    function ownsFullscreen() {
+      var full = doc.fullscreenElement;
+      return !!full && (host === window || full === outerFrame || (outerFrame && full.contains(outerFrame)));
+    }
+    function unlock() {
+      if (locked) { try { keyboard.unlock(); } catch (e) {} }
+      locked = false;
+    }
+    function captureEscape() {
+      if (gone || pending || locked || !ownsFullscreen()) return;
+      pending = true;
+      Promise.resolve().then(function () { return keyboard.lock(["Escape"]); }).then(function () {
+        pending = false; locked = true;
+        if (gone || !ownsFullscreen()) unlock();
+        else log("fullscreen Esc captured");
+      }, function (e) {
+        pending = false;
+        if (++failures <= 3) log("fullscreen Esc capture unavailable: " + (e && e.name || "error"));
+      });
+    }
+    function changed() { if (ownsFullscreen()) captureEscape(); else unlock(); }
+    function trustedInput(e) { if (e.isTrusted) captureEscape(); }
+    function cleanup() {
+      gone = true; unlock();
+      doc.removeEventListener("fullscreenchange", changed);
+      doc.removeEventListener("pointerdown", trustedInput, true);
+      if (doc !== document) document.removeEventListener("pointerdown", trustedInput, true);
+    }
+    doc.addEventListener("fullscreenchange", changed);
+    doc.addEventListener("pointerdown", trustedInput, true);
+    if (doc !== document) document.addEventListener("pointerdown", trustedInput, true);
+    window.addEventListener("pagehide", cleanup, { once: true });
+    changed();
+  })();
+
   // --- C3 camera flicks: with pointer lock, Chrome sometimes reports one mousemove with a huge bogus movementX/Y
   // (jumps out of near-standstill, or right after the lock starts). Zero only such single spikes before the game
   // reads them; every normal event passes through unchanged, so sensitivity stays the same. ---
