@@ -85,6 +85,113 @@ BOOT_ANCHOR = '\t\t\t\twindow.__eagPrepareInlineAssets();\n'
 BOOT_WAIT = '\t\t\t\tawait window.__lq263Ready;\n'
 MODULE_ANCHOR = '<script type="module">'
 
+
+def _tabs(js, base=4):
+    """JS written with 2-space indents -> the official file's tab indents (base tabs + one per 2 spaces)."""
+    out = []
+    for line in js.strip('\n').split('\n'):
+        n = len(line) - len(line.lstrip(' '))
+        out.append(('\t' * (base + n // 2) + line.lstrip(' ')) if line.strip() else '')
+    return '\n'.join(out) + '\n\n'
+
+
+# 4. Device profile (C10). Upstream steps a desktop down to "desktop-low" (1 mesh worker, pixel ratio 1) after a
+#    session that died while starting, and keeps that until the game BUILD changes - i.e. for ever on this site.
+#    Here: (a) the launcher's per-browser "Performance profile" (Auto / Desktop / Desktop-low; localStorage
+#    liquidity263.perfProfile) works like ?device= (?device= still wins; phones and tablets always use Auto);
+#    (b) on a strong desktop (8+ threads, 8+ GB or unknown) a step-down lasts at most 24 hours and ends after one
+#    good start (2 minutes running, visible); after 3 step-downs within 7 days it is kept for 7 days instead.
+#    Weaker computers keep the upstream behaviour.
+PROFILE_ANCHOR = (
+    '\t\t\t\tvar forcedMatch = /[?&]device=([a-z-]+)/.exec(location.search || "");\n'
+    '\t\t\t\tvar forced = !!(forcedMatch && PROFILES.hasOwnProperty(forcedMatch[1]));\n'
+    '\t\t\t\tif (forced) {\n\t\t\t\t\tid = forcedMatch[1];\n\t\t\t\t\treasons = ["forced by ?device=" + id];\n\t\t\t\t}\n\n'
+    '\t\t\t\tvar journal = window.__eaglerCrashJournal;\n'
+    '\t\t\t\tvar build = journal ? journal.build : "";\n'
+    '\t\t\t\tvar previous = journal ? journal.previousSession : null;\n'
+    '\t\t\t\tvar learned = readLearned();\n'
+    '\t\t\t\t// A new build may fit where the old one did not, so start over with each build.\n'
+    '\t\t\t\tif (learned && learned.build !== build) {\n\t\t\t\t\tlearned = null;\n\t\t\t\t\twriteLearned(null);\n\t\t\t\t}\n'
+    '\t\t\t\tif (!forced && STEP_DOWN[id] && previous && previous.build === build && previous.device\n'
+    '\t\t\t\t\t\t&& previous.device.id === id && !previous.device.forced && endedByOS(previous, PROFILES[id].mobile)) {\n'
+    '\t\t\t\t\tlearned = { build: build, from: id, to: STEP_DOWN[id], at: Date.now(), stage: String(previous.stage || "") };\n'
+    '\t\t\t\t\twriteLearned(learned);\n\t\t\t\t}\n'
+    '\t\t\t\tif (!forced && learned && learned.from === id && PROFILES.hasOwnProperty(learned.to)) {\n'
+    '\t\t\t\t\treasons.push("stepped down from " + id + " after a session ended at " + (learned.stage || "an unknown stage"));\n'
+    '\t\t\t\t\tid = learned.to;\n\t\t\t\t}\n\n')
+PROFILE = _tabs(r'''
+// Liquidity (mc_263_page.py): the launcher's Performance profile, and a start-up crash step-down that does not
+// stick on a strong desktop (upstream keeps it until the game build changes).
+var LQ_PREF_KEY = "liquidity263.perfProfile", LQ_STRIKES_KEY = "liquidity263.stepDowns", LQ_DAY = 86400000;
+function lqLog(m) { try { if (window.__log) window.__log.push("L:[liquidity] " + m); } catch (e) {} }
+var lqPref = "auto";
+try { lqPref = String(localStorage.getItem(LQ_PREF_KEY) || "auto"); } catch (e) {}
+var lqStrong = !mobile && (Number(nav.hardwareConcurrency) || 0) >= 8 && (memoryGb === 0 || memoryGb >= 8);
+var lqStrikes = [];
+try { lqStrikes = JSON.parse(localStorage.getItem(LQ_STRIKES_KEY) || "[]"); } catch (e) {}
+if (!Array.isArray(lqStrikes)) lqStrikes = [];
+lqStrikes = lqStrikes.filter(function (t) { var a = Date.now() - Number(t); return a >= 0 && a < 7 * LQ_DAY; });
+var lqStepped = false;
+var forcedMatch = /[?&]device=([a-z-]+)/.exec(location.search || "");
+var forced = !!(forcedMatch && PROFILES.hasOwnProperty(forcedMatch[1]));
+if (forced) {
+  id = forcedMatch[1];
+  reasons = ["forced by ?device=" + id];
+} else if (!mobile && (lqPref === "desktop" || lqPref === "desktop-low")) {
+  id = lqPref;
+  forced = true;
+  reasons = ["chosen on the launcher (Performance profile: " + lqPref + ")"];
+}
+
+var journal = window.__eaglerCrashJournal;
+var build = journal ? journal.build : "";
+var previous = journal ? journal.previousSession : null;
+var learned = readLearned();
+// A new build may fit where the old one did not, so start over with each build.
+if (learned && learned.build !== build) {
+  learned = null;
+  writeLearned(null);
+}
+if (!forced && STEP_DOWN[id] && previous && previous.build === build && previous.device
+    && previous.device.id === id && !previous.device.forced && endedByOS(previous, PROFILES[id].mobile)) {
+  learned = { build: build, from: id, to: STEP_DOWN[id], at: Date.now(), stage: String(previous.stage || "") };
+  writeLearned(learned);
+  lqStrikes.push(Date.now());
+  try { localStorage.setItem(LQ_STRIKES_KEY, JSON.stringify(lqStrikes)); } catch (e) {}
+}
+var lqHold = lqStrikes.length >= 3;
+if (!forced && learned && lqStrong) {
+  var lqAge = Date.now() - (Number(learned.at) || 0);
+  if (!(lqAge >= 0 && lqAge < (lqHold ? 7 : 1) * LQ_DAY)) {
+    learned = null;
+    writeLearned(null);
+    reasons.push("old start-up step-down expired");
+  }
+}
+if (!forced && learned && learned.from === id && PROFILES.hasOwnProperty(learned.to)) {
+  reasons.push("stepped down from " + id + " after a session ended at " + (learned.stage || "an unknown stage"));
+  id = learned.to;
+  lqStepped = true;
+}
+// One good start (2 minutes running, visible) on the stepped-down profile ends the step-down on a strong desktop.
+if (lqStepped && lqStrong && !lqHold && journal && typeof journal.snapshot === "function") {
+  var lqAt = learned.at;
+  var lqTimer = setInterval(function () {
+    var s = null;
+    try { s = journal.snapshot(); } catch (e) {}
+    if (!s || s.state === "fatal" || s.state === "navigation") { clearInterval(lqTimer); return; }
+    if (s.state === "running" && !document.hidden && Date.now() - s.startedAt >= 120000) {
+      clearInterval(lqTimer);
+      var cur = readLearned();
+      if (cur && cur.at === lqAt) {
+        writeLearned(null);
+        lqLog("good start on " + cur.to + ": the next start uses " + cur.from + " again");
+      }
+    }
+  }, 10000);
+}
+''')
+
 PRESTART = r'''<script>
 /* Liquidity (mc_263_page.py): site relay only, Liquidity SMP first in the server list, no pinned outside servers. */
 (function () {
@@ -482,6 +589,65 @@ PACKS = ('<section class="card" id="packsCard"><h2>Resource packs</h2>'
          'Until they are updated, use them on <a href="/minecraft-1.12">Minecraft 1.12.2</a> or '
          '<a href="/minecraft">Minecraft 1.9.4</a>. Fullbright is not available on 26.3 either: 26.3 resets the '
          'brightness to its normal maximum.</p></section>')
+# Launcher "Performance profile" (C10): per browser, read by the game's device-profile block (PROFILE above).
+PERF_START, PERF_END = '<!--perf-profile-->', '<!--/perf-profile-->'
+PERF_HTML = (PERF_START + '<div style="margin:12px 0 0"><label for="perfProfile"><strong>Performance profile</strong></label> '
+             '<select id="perfProfile" style="margin-left:6px;padding:5px 8px;border-radius:8px">'
+             '<option value="auto">Auto (recommended)</option><option value="desktop">Desktop</option>'
+             '<option value="desktop-low">Desktop-low (weak computers)</option></select>'
+             '<p class="muted" id="perfStatus" style="margin:6px 0 0"></p></div>' + PERF_END)
+PERF_JS_START, PERF_JS_END = '/*perf-profile*/', '/*/perf-profile*/'
+PERF_JS = PERF_JS_START + r'''(()=>{'use strict';
+const sel=document.getElementById('perfProfile'),st=document.getElementById('perfStatus');if(!sel||!st)return;
+const K='liquidity263.perfProfile',LK='eaglercraft26.deviceProfile.v1',SK='liquidity263.stepDowns';
+const get=k=>{try{return localStorage.getItem(k);}catch{return null;}};
+const phone=/iPhone|iPad|iPod|Android|Mobi/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+function show(){let v=get(K)||'auto';if(!['auto','desktop','desktop-low'].includes(v))v='auto';sel.value=v;
+let L=null;try{L=JSON.parse(get(LK)||'null');}catch{}
+let t;if(phone)t='Phones and tablets always use Auto.';
+else if(v==='desktop')t='Desktop: your screen’s full sharpness and as many chunk-building workers as your computer allows.';
+else if(v==='desktop-low')t='Desktop-low: 1 chunk-building worker and lower sharpness. For weak computers.';
+else if(L&&L.to)t='Auto: this browser is stepped down to '+L.to+' since a start-up crash on '+new Date(L.at).toLocaleString()+'. On a strong computer that ends after one good start or 24 hours. Choose Desktop to end it now.';
+else t='Auto: the game picks the profile for this device.';
+st.textContent=t+(phone?'':' Applies the next time you launch.');}
+sel.addEventListener('change',()=>{try{localStorage.setItem(K,sel.value);localStorage.removeItem(LK);localStorage.removeItem(SK);}catch{}show();});
+show();})();
+''' + PERF_JS_END + '\n'
+
+
+def add_perf_ui(P, L):
+    """Add (or refresh) the Performance profile row on the 26.3 page and its script in launcher.js. Idempotent."""
+    if PERF_START in P:
+        a = P.index(PERF_START); b = P.index(PERF_END, a) + len(PERF_END)
+        P = P[:a] + PERF_HTML + P[b:]
+    else:
+        need(P.count(NOTE) == 1, '26.3 browser note not found once on the 26.3 page.')
+        P = P.replace(NOTE, NOTE + PERF_HTML)
+    if PERF_JS_START in L:
+        a = L.index(PERF_JS_START); b = L.index(PERF_JS_END, a) + len(PERF_JS_END)
+        while L[b:b + 1] == '\n':
+            b += 1
+        L = L[:a] + PERF_JS + L[b:]
+    else:
+        L = (L if L.endswith('\n') else L + '\n') + PERF_JS
+    return P, L
+
+
+def patch_perf_ui_live(s):
+    """--perf-ui: change only the two live 26.3 constants (keeps every later patch to the page and launcher)."""
+    out = s
+    for name in ('MINECRAFT_263_PAGE', 'MINECRAFT_263_LAUNCHER'):
+        need(s.count('\n' + name + ' = ') == 1, '%s not found exactly once (run without --perf-ui first).' % name)
+    P, L = const(s, 'MINECRAFT_263_PAGE'), const(s, 'MINECRAFT_263_LAUNCHER')
+    P2, L2 = add_perf_ui(P, L)
+    for name, old, new in (('MINECRAFT_263_PAGE', P, P2), ('MINECRAFT_263_LAUNCHER', L, L2)):
+        i = out.index('\n' + name + ' = ') + 1
+        j = out.index('\n', i)
+        out = out[:i] + name + ' = ' + repr(new) + out[j:]
+    need(const(out, 'MINECRAFT_263_PAGE') == P2 and const(out, 'MINECRAFT_263_LAUNCHER') == L2, 'Round-trip check failed.')
+    return out
+
+
 PAGE_REPS = [
     ('<title>Liquidity â€” Minecraft 1.12.2</title>', '<title>Liquidity â€” Minecraft 26.3</title>'),
     ('<h1>Minecraft 1.12.2</h1>', '<h1>Minecraft 26.3</h1>'),
@@ -531,8 +697,9 @@ def load_game():
 
 def patch_game(html):
     for name, anchor in (('launch options', OPTS_ANCHOR), ('game code hand-off', WASM_ANCHOR),
-                         ('boot', BOOT_ANCHOR), ('module script', MODULE_ANCHOR)):
+                         ('boot', BOOT_ANCHOR), ('module script', MODULE_ANCHOR), ('device profile', PROFILE_ANCHOR)):
         need(html.count(anchor) == 1, 'Game %s anchor not found exactly once.' % name)
+    html = html.replace(PROFILE_ANCHOR, PROFILE)
     html = html.replace(OPTS_ANCHOR, OPTS)
     html = html.replace(WASM_ANCHOR, WASM_HOOK)
     html = html.replace(BOOT_ANCHOR, BOOT_WAIT + BOOT_ANCHOR)
@@ -560,6 +727,7 @@ def build_page(s):
         L = L.replace(a, b)
     L, n = FULLBRIGHT_RE.subn('', L)
     need(n == 1 and 'fbToggle' not in L, 'Fullbright code not found once in the 1.12 launcher.')
+    P, L = add_perf_ui(P, L)
     return (START + '\nMINECRAFT_263_PAGE = ' + repr(P) + '\nMINECRAFT_263_LAUNCHER = ' + repr(L) + '''
 
 @app.get('/minecraft-26.3')
@@ -621,7 +789,8 @@ def main():
     game_only = '--game-only' in sys.argv   # regenerate client263.html.gz only; leave flask_app.py (page, launcher, routes) alone
     app = os.path.join(SITE, 'flask_app.py')
     s = open(app, encoding='utf-8').read()
-    new = s if game_only else patch_app(s)   # validates every anchor before anything is written
+    perf_only = '--perf-ui' in sys.argv     # with --game-only: also add only the launcher's Performance profile row
+    new = (patch_perf_ui_live(s) if perf_only else s) if game_only else patch_app(s)   # validates anchors before any write
     compile(new, app, 'exec')   # validate Python before changing either generated file
     out = os.path.join(SITE, 'minecraft_game', 'client263.html.gz')
     data = gzip.compress(html.encode('utf-8'), compresslevel=6, mtime=0)
@@ -637,8 +806,9 @@ def main():
     if new == s:
         print('app: already up to date')
         return
-    if not os.path.exists(app + '.bak-mc263-tab'):
-        shutil.copy2(app, app + '.bak-mc263-tab')
+    bak = app + ('.bak-perfprofile' if game_only else '.bak-mc263-tab')
+    if not os.path.exists(bak):
+        shutil.copy2(app, bak)
     with open(app + '.tmp', 'w', encoding='utf-8') as fh:
         fh.write(new)
     py_compile.compile(app + '.tmp', doraise=True)
