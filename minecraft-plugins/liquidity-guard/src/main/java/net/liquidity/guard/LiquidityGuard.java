@@ -11,6 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link CombatTag}: after PvP, teleport commands are blocked for a few seconds.
  * - {@link DragonGuard}: no extra dragon eggs or duplicate dragons (1.12 bugs).
  * - {@link Ping}: /ping and /ping <player> in ms for everyone.
+ * - {@link Coords}: saved, opt-in block coordinates and facing on the action bar.
  * - {@link Changelog}: update notes shown once, before joining; /changelog.
  * - {@link RandomTeleport}: a safe /tpr that replaces EssentialsX's.
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
@@ -22,6 +23,7 @@ public final class LiquidityGuard extends JavaPlugin {
 
     private LoginInventoryGuard inventoryGuard;
     private SpawnZone spawnZone;
+    private Coords coords;
 
     @Override
     public void onEnable() {
@@ -48,6 +50,9 @@ public final class LiquidityGuard extends JavaPlugin {
             Bukkit.getPluginManager().registerEvents(advancementGuard, this);
         }
         Bukkit.getPluginManager().registerEvents(new Ping(Ping::reflectPing), this);
+        coords = new Coords(getDataFolder(), getLogger(), p -> AuthMeApi.getInstance().isAuthenticated(p), Coords.paperActionBar());
+        getCommand("coords").setExecutor(coords);
+        coords.start(this);
         Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
@@ -64,6 +69,7 @@ public final class LiquidityGuard extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (coords != null) coords.stop();
         if (spawnZone != null) {
             spawnZone.restoreEveryone();
         }

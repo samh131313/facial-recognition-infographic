@@ -66,6 +66,12 @@ The website picks it up within 5 minutes.
 
 **/ping.** `/ping` and `/ping <player>` show connection latency in ms for everyone, replacing EssentialsX's "Pong!".
 
+**/coords (Paper 26.3).** Everyone can toggle block X/Y/Z and compass facing on the action bar.
+It starts off, refreshes every 10 ticks (twice a second at 20 TPS), and is shown only after AuthMe login.
+The preference is saved by UUID in `coords.yml` immediately on toggle and survives reconnects and restarts.
+The previous preferences file is retained as `coords.yml.bak`; a failed save leaves the toggle unchanged.
+Permission `liquidityguard.coords` defaults to true. `/getpos` is provided separately by EssentialsX.
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test

@@ -36,7 +36,7 @@ final class Ping implements Listener {
      */
     static int reflectPing(Player p) {
         try {
-            int ms = p.getPing();
+            int ms = (Integer) Player.class.getMethod("getPing").invoke(p);
             if (ms >= 0) {
                 return ms;
             }

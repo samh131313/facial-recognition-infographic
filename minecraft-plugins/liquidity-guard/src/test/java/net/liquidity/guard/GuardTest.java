@@ -467,9 +467,10 @@ public final class GuardTest {
         Files.write(new File(one, "smp-" + todayIso + "_0930.zip").toPath(), new byte[1]);
         check("a restart after today's backup doesn't make a second one", WorldBackup.lastBackupDay(one).equals(java.time.LocalDate.now()));
         File old = Files.createTempDirectory("lgold").toFile();
-        Files.write(new File(old, "smp-2026-12-06_0124.zip").toPath(), new byte[1]);
-        Files.write(new File(old, "smp-2026-12-05_0930.zip").toPath(), new byte[1]);
-        check("the newest backup date is used (restarts can't skip a day)", WorldBackup.lastBackupDay(old).equals(java.time.LocalDate.of(2026, 12, 6)));
+        java.time.LocalDate recent = java.time.LocalDate.now().minusDays(1);
+        Files.write(new File(old, "smp-" + recent + "_0124.zip").toPath(), new byte[1]);
+        Files.write(new File(old, "smp-" + recent.minusDays(1) + "_0930.zip").toPath(), new byte[1]);
+        check("the newest backup date is used (restarts can't skip a day)", WorldBackup.lastBackupDay(old).equals(recent));
     }
 
     /** Modern-server shape: a Player that also has Paper's playHurtAnimation(float). */
@@ -923,6 +924,7 @@ public final class GuardTest {
         backupTests();
 
         System.out.println();
+        CoordsTest.run();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

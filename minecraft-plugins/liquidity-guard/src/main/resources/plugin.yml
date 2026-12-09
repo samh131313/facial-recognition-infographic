@@ -1,10 +1,14 @@
 name: LiquidityGuard
-version: 1.8.4-26.3-test
+version: 1.8.5-26.3-test
 main: net.liquidity.guard.LiquidityGuard
 api-version: '26.3'
 depend: [AuthMe]
 description: Hides inventories until AuthMe login, blocks teleports during PvP combat, keeps fire/air/falling/effects across a relog, freezes hunger in the spawn obby, provides a safe /tpr, shows update notes once before joining, prevents 1.12 dragon bugs, adds /ping, and makes a nightly backup.
 commands:
+  coords:
+    description: Toggles saved block coordinates and facing on your action bar.
+    usage: /coords
+    permission: liquidityguard.coords
   changelog:
     description: Shows the latest Liquidity SMP update notes.
     usage: /changelog
@@ -14,6 +18,9 @@ commands:
     usage: /lgbackup [now]
     permission: liquidityguard.admin
 permissions:
+  liquidityguard.coords:
+    description: Toggle your coordinate display.
+    default: true
   liquidityguard.admin:
     description: /changelog reload and /lgbackup
     default: op
