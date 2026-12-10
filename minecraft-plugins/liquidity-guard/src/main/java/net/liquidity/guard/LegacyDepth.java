@@ -9,12 +9,17 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import fr.xephi.authme.events.LoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -27,6 +32,8 @@ import java.util.function.Predicate;
  * - breaking a block at y<=0 is cancelled (that would open the invisible layer underneath),
  * - a player who still ends up below y=0 (caves cross y=0) is put back on the last safe spot above it,
  * - both show "Use the 26.3 tab to mine below y=0."
+ * - placing blocks or pouring buckets above y=255 is cancelled (also invisible to them),
+ * - after AuthMe login they get a short tip about these limits, once per server run.
  * 26.3 players and the Nether/End are never affected.
  */
 final class LegacyDepth implements Listener {
@@ -34,6 +41,11 @@ final class LegacyDepth implements Listener {
     static final int PROTOCOL_1_17 = 755;
     static final String MESSAGE = ChatColor.YELLOW + "Your version (1.12/1.9) can't show blocks below y=0. "
             + "Use the 26.3 tab on the website to mine deeper.";
+    static final String MESSAGE_HIGH = ChatColor.YELLOW + "Your version (1.12/1.9) can't show blocks above y=255. "
+            + "Use the 26.3 tab on the website to build higher.";
+    static final String TIP = ChatColor.GOLD + "You're on an old version (1.12/1.9). " + ChatColor.YELLOW
+            + "On this server you can't see blocks below y=0 or above y=255, copper ore looks like iron ore, "
+            + "and some newer blocks look like older ones. For the full game, use the 26.3 tab on the website.";
     static final long MESSAGE_GAP_MS = 4000;
 
     private final Function<Player, Integer> protocol;
@@ -41,6 +53,7 @@ final class LegacyDepth implements Listener {
     private final Map<UUID, Boolean> legacy = new HashMap<>();
     private final Map<UUID, Location> lastSafe = new HashMap<>();
     private final Map<UUID, Long> lastMessage = new HashMap<>();
+    private final Set<UUID> tipped = new HashSet<>();
 
     LegacyDepth(Function<Player, Integer> protocol, Predicate<Player> loggedIn) {
         this.protocol = protocol;
@@ -54,6 +67,10 @@ final class LegacyDepth implements Listener {
 
     static boolean blocksBreak(int blockY, World.Environment env) {
         return env == World.Environment.NORMAL && blockY <= 0;
+    }
+
+    static boolean blocksPlace(int blockY, World.Environment env) {
+        return env == World.Environment.NORMAL && blockY >= 256;
     }
 
     static boolean belowZero(double y, World.Environment env) {
@@ -76,11 +93,15 @@ final class LegacyDepth implements Listener {
     }
 
     private void tell(Player p) {
+        tell(p, MESSAGE);
+    }
+
+    private void tell(Player p, String message) {
         long now = System.currentTimeMillis();
         Long last = lastMessage.get(p.getUniqueId());
         if (last == null || now - last >= MESSAGE_GAP_MS) {
             lastMessage.put(p.getUniqueId(), now);
-            p.sendMessage(MESSAGE);
+            p.sendMessage(message);
         }
     }
 
@@ -92,6 +113,30 @@ final class LegacyDepth implements Listener {
             e.setCancelled(true);
             tell(p);
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent e) {
+        Block b = e.getBlockPlaced();
+        if (blocksPlace(b.getY(), b.getWorld().getEnvironment()) && legacy(e.getPlayer())) {
+            e.setCancelled(true);
+            tell(e.getPlayer(), MESSAGE_HIGH);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBucket(PlayerBucketEmptyEvent e) {
+        Block b = e.getBlockClicked().getRelative(e.getBlockFace());
+        if (blocksPlace(b.getY(), b.getWorld().getEnvironment()) && legacy(e.getPlayer())) {
+            e.setCancelled(true);
+            tell(e.getPlayer(), MESSAGE_HIGH);
+        }
+    }
+
+    @EventHandler
+    public void onLogin(LoginEvent e) {
+        Player p = e.getPlayer();
+        if (legacy(p) && tipped.add(p.getUniqueId())) p.sendMessage(TIP);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

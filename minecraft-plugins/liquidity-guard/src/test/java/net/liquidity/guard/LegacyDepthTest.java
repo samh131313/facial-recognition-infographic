@@ -5,6 +5,10 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.block.BlockFace;
+import fr.xephi.authme.events.LoginEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -64,6 +68,7 @@ final class LegacyDepthTest {
         return (Block) Proxy.newProxyInstance(LegacyDepthTest.class.getClassLoader(), new Class[]{Block.class}, (pr, m, a) -> {
             switch (m.getName()) {
                 case "getY": return y;
+                case "getRelative": return block(w, y + ((BlockFace) a[0]).getModY());
                 case "getWorld": return w;
                 case "hashCode": return 7;
                 case "equals": return pr == a[0];
@@ -151,5 +156,35 @@ final class LegacyDepthTest {
         none.onBreak(e);
         GuardTest.check("no ViaVersion answer = treated as modern (never blocks by mistake)", !e.isCancelled());
         GuardTest.check("viaProtocol() without ViaVersion returns -1", LegacyDepth.viaProtocol().apply(nine.player) == -1);
+
+        P b = new P(340), m = new P(775);
+        for (P f : new P[]{b, m}) { player(f); proto.put(f.id, f.protocol); f.at = new Location(over, 0.5, 250, 0.5); }
+        BlockPlaceEvent pe = new BlockPlaceEvent(block(over, 256), null, block(over, 255), null, b.player, true);
+        d.onPlace(pe);
+        GuardTest.check("1.12: placing at y=256 is cancelled + 'build higher' message", pe.isCancelled()
+                && b.messages.size() == 1 && b.messages.get(0).contains("above y=255"));
+        pe = new BlockPlaceEvent(block(over, 255), null, block(over, 254), null, b.player, true);
+        d.onPlace(pe);
+        GuardTest.check("1.12: y=255 still places", !pe.isCancelled());
+        pe = new BlockPlaceEvent(block(over, 300), null, block(over, 299), null, m.player, true);
+        d.onPlace(pe);
+        GuardTest.check("26.3 players build up to the real limit", !pe.isCancelled());
+        PlayerBucketEmptyEvent be = new PlayerBucketEmptyEvent(b.player, block(over, 255), BlockFace.UP, org.bukkit.Material.WATER_BUCKET, null);
+        d.onBucket(be);
+        GuardTest.check("1.12: pouring a bucket into y=256 is cancelled", be.isCancelled());
+        be = new PlayerBucketEmptyEvent(b.player, block(over, 100), BlockFace.UP, org.bukkit.Material.WATER_BUCKET, null);
+        d.onBucket(be);
+        GuardTest.check("1.12: buckets lower down still work", !be.isCancelled());
+
+        P t1 = new P(340), t2 = new P(775);
+        for (P f : new P[]{t1, t2}) { player(f); proto.put(f.id, f.protocol); }
+        d.onLogin(new LoginEvent(t1.player));
+        d.onLogin(new LoginEvent(t2.player));
+        GuardTest.check("old-version tip after login, mentions y=0, copper and the 26.3 tab", t1.messages.size() == 1
+                && t1.messages.get(0).contains("below y=0") && t1.messages.get(0).contains("copper") && t1.messages.get(0).contains("26.3 tab"));
+        GuardTest.check("26.3 players get no tip", t2.messages.isEmpty());
+        d.onQuit(new PlayerQuitEvent(t1.player, "bye"));
+        d.onLogin(new LoginEvent(t1.player));
+        GuardTest.check("tip only once per server run (not on every relog)", t1.messages.size() == 1);
     }
 }

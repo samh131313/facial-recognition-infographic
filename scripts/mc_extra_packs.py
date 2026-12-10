@@ -133,10 +133,15 @@ ORES = {'coal_ore': (40, 40, 40), 'iron_ore': (226, 192, 170), 'gold_ore': (255,
 ORE_ITEMS = ('coal_ore', 'iron_ore', 'gold_ore', 'diamond_ore', 'emerald_ore', 'lapis_ore', 'redstone_ore', 'quartz_ore')
 
 
+# 26.3 server blocks that old clients are sent as these (ViaBackwards): ancient debris / crying obsidian -> obsidian,
+# amethyst -> purpur block. Outlined in Ore Highlight only (Hide Ores must not hide portals or End cities).
+HL_EXTRA = {'obsidian': (190, 110, 255), 'purpur_block': (255, 120, 230)}
+
+
 def ore_highlight(a):
     files = {}
     W, E = 0.6, 0.02          # line width (1/16 block units) and how far it sits outside the block
-    for ore, col in ORES.items():
+    for ore, col in list(ORES.items()) + list(HL_EXTRA.items()):
         if 'models/block/%s.json' % ore not in a: continue
         tex = 'blocks/liquidity_hl_' + ore
         files['textures/' + tex + '.png'] = png(Image.new('RGBA', (16, 16), col + (255,)))
