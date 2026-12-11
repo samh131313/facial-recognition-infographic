@@ -19,6 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
  * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
  * - {@link AdvancementGuard}: no advancement chat announcements before AuthMe login (Paper 1.16.5+).
+ * - {@link ObbyEnderChest}: /ec opens your own ender chest, only inside the spawn obby.
  * - {@link Trade} + {@link TradeMenu}: /trade, a two-player swap menu (copies only) that checks both inventories and swaps in one tick.
  * - {@link WorldBackup}: nightly zip of the worlds and plugin data while the server runs; /lgbackup.
  */
@@ -75,6 +76,10 @@ public final class LiquidityGuard extends JavaPlugin {
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
         spawnZone.start();
+        ObbyEnderChest obbyEc = new ObbyEnderChest(this, spawnZone, p -> AuthMeApi.getInstance().isAuthenticated(p));
+        getCommand("ec").setExecutor(obbyEc);
+        Bukkit.getPluginManager().registerEvents(obbyEc, this);
+        obbyEc.start();
         inventoryGuard.start();
         combat.start();
         WorldBackup backup = new WorldBackup(this, getConfig().getConfigurationSection("backup"), Bukkit.getWorldContainer());
@@ -82,7 +87,7 @@ public final class LiquidityGuard extends JavaPlugin {
             getCommand("lgbackup").setExecutor(backup);
         }
         backup.start();
-        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard, /ping, /trade (menu) and nightly backups enabled.");
+        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard, /ping, /trade (menu), obby /ec and nightly backups enabled.");
     }
 
     @Override

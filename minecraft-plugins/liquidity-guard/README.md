@@ -85,6 +85,8 @@ ViaVersion (the website's 1.12 and 1.9.4 tabs) can't see blocks below y=0 or abo
 - Needs ViaVersion to tell the version (soft dependency); without it everyone counts as modern.
   `legacy-depth.enabled` (default true).
 
+**/ec (1.8.9).** Opens your own ender chest, only inside the spawn obby box (spawn-zone min/max, bottom to top); it closes when you step out. Vanilla spawn protection is unchanged.
+
 **/trade menu (1.8.9).** `/trade accept` opens a chest menu for both players. Click items in your own
 inventory to offer them (left = whole stack, right = one more); click your offer on the left to take it back;
 click Confirm. The menu only shows copies marked "Trade preview": every click and drag in it is cancelled (LOWEST
@@ -108,7 +110,7 @@ Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) t
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 279 checks (1.8.9), including a 3,000-trade random dupe test and the menu paths.
+Bukkit/AuthMe event classes): 283 checks (1.8.9), including a 3,000-trade random dupe test and the menu paths.
 /trade was also tested in game on the private test server with two bot players (1.8.8 chat: 12/12; 1.8.9 menu incl. grab/shift/number-key/drop/double-click attempts: 12/12). New versions are also booted on the private
 test server before going live.
 

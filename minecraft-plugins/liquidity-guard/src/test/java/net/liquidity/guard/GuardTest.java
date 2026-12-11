@@ -955,6 +955,11 @@ public final class GuardTest {
         LegacyDepthTest.run();
         TradeTest.run();
         TradeTest.menu();
+        System.out.println("Obby ender chest");
+        check("/ec: works inside the obby when logged in", ObbyEnderChest.refusal(true, false, false, true) == null);
+        check("/ec: refused outside the obby", ObbyEnderChest.refusal(true, false, false, false).contains("inside the spawn obby"));
+        check("/ec: refused before login", ObbyEnderChest.refusal(false, false, false, true).contains("Log in"));
+        check("/ec: refused when dead or spectating", ObbyEnderChest.refusal(true, true, false, true) != null && ObbyEnderChest.refusal(true, false, true, true) != null);
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

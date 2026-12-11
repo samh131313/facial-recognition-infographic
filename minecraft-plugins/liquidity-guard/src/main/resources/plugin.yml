@@ -23,6 +23,11 @@ commands:
     description: "Safe two-player trade menu. /trade <player>, then /trade accept. Chat fallback - add [amount], remove, confirm, cancel."
     usage: /trade <player|accept|deny|add [amount]|remove|confirm|cancel>
     permission: liquidityguard.trade
+  ec:
+    description: Opens your own ender chest, only inside the spawn obby.
+    usage: /ec
+    aliases: [enderchest, echest]
+    permission: liquidityguard.ec
   lgbackup:
     description: Shows the last backup; /lgbackup now makes one right away.
     usage: /lgbackup [now]
@@ -36,6 +41,9 @@ permissions:
     default: true
   liquidityguard.trade:
     description: Use /trade.
+    default: true
+  liquidityguard.ec:
+    description: Use /ec inside the spawn obby.
     default: true
   liquidityguard.admin:
     description: /changelog reload and /lgbackup
