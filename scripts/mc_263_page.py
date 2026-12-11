@@ -587,8 +587,7 @@ PACKS = ('<section class="card" id="packsCard"><h2>Resource packs</h2>'
          '<p class="muted">The Liquidity packs (FPS Lite, FPS Ultra Lite, PvP Quality of Life, Loot Finder, Hide Ores, '
          'Ore Highlight, X-Ray Classic and X-Ray Outlines) are made for 1.9 and 1.12 and do not work on 26.3 yet. '
          'Until they are updated, use them on <a href="/minecraft-1.12">Minecraft 1.12.2</a> or '
-         '<a href="/minecraft">Minecraft 1.9.4</a>. Fullbright is not available on 26.3 either: 26.3 resets the '
-         'brightness to its normal maximum.</p></section>')
+         '<a href="/minecraft">Minecraft 1.9.4</a>.</p></section>')  # Fullbright: see mc_263_tips.py
 # Launcher "Performance profile" (C10): per browser, read by the game's device-profile block (PROFILE above).
 PERF_START, PERF_END = '<!--perf-profile-->', '<!--/perf-profile-->'
 PERF_HTML = (PERF_START + '<div style="margin:12px 0 0"><label for="perfProfile"><strong>Performance profile</strong></label> '
