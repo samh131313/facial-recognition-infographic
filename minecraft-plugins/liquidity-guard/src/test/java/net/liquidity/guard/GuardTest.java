@@ -953,6 +953,7 @@ public final class GuardTest {
         CoordsTest.run();
         FullbrightTest.run();
         LegacyDepthTest.run();
+        TradeTest.run();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

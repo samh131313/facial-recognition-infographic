@@ -144,7 +144,7 @@ final class CombatTag implements Listener {
         }
     }
 
-    private long secondsLeft(Player p) {
+    long secondsLeft(Player p) {
         Long t = until.get(p.getUniqueId());
         if (t == null || p.hasPermission(BYPASS)) {
             return 0;
@@ -153,7 +153,7 @@ final class CombatTag implements Listener {
         return ms <= 0 ? 0 : (ms + 999) / 1000;
     }
 
-    private static Player playerBehind(Entity damager) {
+    static Player playerBehind(Entity damager) {
         if (damager instanceof Player) {
             return (Player) damager;
         }

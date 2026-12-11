@@ -85,13 +85,24 @@ ViaVersion (the website's 1.12 and 1.9.4 tabs) can't see blocks below y=0 or abo
 - Needs ViaVersion to tell the version (soft dependency); without it everyone counts as modern.
   `legacy-depth.enabled` (default true).
 
+**/trade (1.8.8).** A two-player swap with no menu, so there's nothing to click-dupe:
+- `/trade <player>` (within 10 blocks), they `/trade accept` (or `deny`; requests last 60s). Asking back accepts.
+- Each holds an item and `/trade add [amount]`. The item stays in their own inventory. `/trade remove` clears your offer.
+- Both `/trade confirm`. Any change resets both confirms, and confirming is refused for 3s after a change.
+- On the second confirm the server re-checks every offered slot (same item, same meta, enough of it) and both
+  players' free space, then rewrites both inventories in the same tick. Any mismatch cancels; nothing moves.
+- Ends on quit, death, a teleport over 2 blocks, game-mode change, moving >10 blocks apart, or after 2 minutes.
+- Only logged-in survival/adventure players out of combat. The two traders can't damage each other while it's open.
+- Finished trades are appended to `plugins/LiquidityGuard/trades.log` (UTC). Permission `liquidityguard.trade`, default true.
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 216 checks (1.8.7). New versions are also booted on the private
+Bukkit/AuthMe event classes): 262 checks (1.8.8), including a 3,000-trade random dupe test.
+/trade was also tested in game on the private test server with two bot players (12/12). New versions are also booted on the private
 test server before going live.
 
 ## Install / remove
