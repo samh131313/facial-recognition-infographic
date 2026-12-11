@@ -288,6 +288,68 @@ final class TradeTest {
         check("fuzz: 3000 random trades never create, lose or overstack an item (" + swaps + " swaps)", bad == 0 && swaps > 300);
     }
 
+    /** The menu path: clicks call offerSlot / takeBack / confirm; the Viewer hooks fire at the right times. */
+    static void menu() throws Exception {
+        Trade tr = book(null);
+        T a = new T("Ann"), b = new T("Ben");
+        b.x = 4;
+        List<String> ev = new ArrayList<>();
+        tr.viewer(new Trade.Viewer() {
+            public void opened(Trade.Session s) { ev.add("open"); }
+            public boolean changed(Trade.Session s) { ev.add("change"); return true; }
+            public void ended(Trade.Session s) { ev.add("end:" + a.writes + "/" + b.writes); }
+        });
+        a.inv[20] = is(Material.DIAMOND, 10); a.inv[3] = is(Material.STONE, 64);
+        b.inv[9] = is(Material.GOLD_INGOT, 5);
+        start(tr, a, b);
+        check("menu: accept opens both menus", ev.contains("open"));
+        tr.offerSlot(a, 20, 1);
+        tr.offerSlot(a, 20, 1);
+        check("menu: right-click adds one at a time from any slot", tr.sessionOf(a.id).offerA.size() == 1 && tr.sessionOf(a.id).offerA.get(0).item.getAmount() == 2);
+        tr.offerSlot(a, 20, 0);
+        check("menu: left-click adds the rest of the stack", tr.sessionOf(a.id).offerA.get(0).item.getAmount() == 10);
+        tr.offerSlot(a, 20, 0);
+        check("menu: can't add past the stack", a.last().contains("already offered"));
+        tr.offerSlot(a, 7, 0);
+        check("menu: empty slot refused", a.last().contains("empty"));
+        tr.offerSlot(a, 99, 0);
+        check("menu: out-of-range slot refused", a.last().contains("empty") && tr.sessionOf(a.id).offerA.size() == 1);
+        int chatBefore = a.msgs.size();
+        tr.offerSlot(a, 3, 0);
+        check("menu: changes go to the menu, not chat", a.msgs.size() == chatBefore && ev.contains("change"));
+        tr.takeBack(a, 1, 1);
+        check("menu: right-click on own offer takes one back", tr.sessionOf(a.id).offerA.get(1).item.getAmount() == 63);
+        tr.takeBack(a, 1, 0);
+        check("menu: left-click on own offer takes it all back", tr.sessionOf(a.id).offerA.size() == 1);
+        tr.takeBack(a, 5, 0);
+        check("menu: bad offer index ignored", tr.sessionOf(a.id).offerA.size() == 1);
+        tr.offerSlot(b, 9, 0);
+        now += Trade.SETTLE_MS;
+        tr.command(a, new String[]{"confirm"});
+        tr.offerSlot(b, 9, 0);   // nothing left: no change, confirm kept
+        check("menu: failed add doesn't reset confirms", tr.sessionOf(a.id).confirmA);
+        tr.command(b, new String[]{"confirm"});
+        check("menu: swap done", a.count(Material.GOLD_INGOT) == 5 && b.count(Material.DIAMOND) == 10 && a.count(Material.DIAMOND) == 0);
+        check("menu: menus closed BEFORE inventories were rewritten", ev.contains("end:0/0"));
+        ev.clear();
+        start(tr, a, b);
+        tr.leave(a.id, "Ann closed the trade menu, trade cancelled.");
+        check("menu: closing the menu cancels and closes the other", ev.contains("end:1/1") && !tr.inTrade(b.id) && b.saw("closed the trade menu"));
+        start(tr, a, b);
+        tr.command(a, new String[]{});
+        check("menu: /trade reopens the menu during a trade", ev.get(ev.size() - 1).equals("open"));
+        tr.command(a, new String[]{"cancel"});
+        a.inv = new ItemStack[36];
+        for (int i = 0; i < 36; i++) a.inv[i] = is(Material.DIRT, 1);
+        start(tr, a, b);
+        for (int i = 0; i < 36; i++) tr.offerSlot(a, i, 0);
+        check("menu: at most 20 offers (what the menu shows)", tr.sessionOf(a.id).offerA.size() == Trade.MAX_OFFERS && Trade.MAX_OFFERS == 20);
+        tr.command(a, new String[]{"cancel"});
+        check("menu: own-offer slot map", TradeMenu.ownIndex(0) == 0 && TradeMenu.ownIndex(3) == 3 && TradeMenu.ownIndex(4) == -1
+                && TradeMenu.ownIndex(9) == 4 && TradeMenu.ownIndex(39) == 19 && TradeMenu.ownIndex(41) == -1
+                && TradeMenu.ownIndex(45) == -1 && TradeMenu.ownIndex(-1) == -1);
+    }
+
     static Map<String, Integer> totals(T a, T b) {
         Map<String, Integer> m = new HashMap<>();
         for (T t : new T[]{a, b}) for (ItemStack s : t.inv) if (s != null) m.merge(s.getType() + ":" + s.getDurability(), s.getAmount(), Integer::sum);

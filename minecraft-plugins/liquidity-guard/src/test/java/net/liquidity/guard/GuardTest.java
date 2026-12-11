@@ -954,6 +954,7 @@ public final class GuardTest {
         FullbrightTest.run();
         LegacyDepthTest.run();
         TradeTest.run();
+        TradeTest.menu();
         System.out.println(passed + " passed, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
     }

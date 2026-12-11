@@ -1,5 +1,5 @@
 name: LiquidityGuard
-version: 1.8.8-26.3-test
+version: 1.8.9-26.3-test
 main: net.liquidity.guard.LiquidityGuard
 api-version: '26.3'
 depend: [AuthMe]
@@ -20,7 +20,7 @@ commands:
     usage: /changelog
     aliases: [updates, whatsnew]
   trade:
-    description: Safe two-player trade with no menu. /trade <player>, accept, add [amount], remove, confirm, cancel.
+    description: "Safe two-player trade menu. /trade <player>, then /trade accept. Chat fallback - add [amount], remove, confirm, cancel."
     usage: /trade <player|accept|deny|add [amount]|remove|confirm|cancel>
     permission: liquidityguard.trade
   lgbackup:

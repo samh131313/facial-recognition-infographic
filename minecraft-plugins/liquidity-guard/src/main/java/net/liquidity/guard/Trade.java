@@ -42,8 +42,8 @@ import java.util.function.Predicate;
 import java.util.logging.Logger;
 
 /**
- * /trade: a two-player swap with no menu, so there is nothing to click-dupe.
- * Offered items never leave the owner's inventory until the swap. When the second player confirms,
+ * /trade: a two-player swap. The menu ({@link TradeMenu}) only shows copies and every click in it is
+ * cancelled; offered items never leave the owner's inventory until the swap. When the second player confirms,
  * the server re-checks every offered slot and both players' free space, then rewrites both
  * inventories in the same tick. Anything that doesn't match cancels the swap and nothing moves.
  * Sessions end on quit, death, any teleport, a game-mode change, moving apart or a time-out.
@@ -55,7 +55,7 @@ final class Trade implements Listener, CommandExecutor {
     static final long SESSION_MS = 120_000L;
     static final long SETTLE_MS = 3_000L;      // offers must be unchanged this long before confirming
     static final double MAX_DISTANCE = 10.0;
-    static final int MAX_OFFERS = 27;
+    static final int MAX_OFFERS = 20;      // the menu shows 20 per side
     static final String PERM = "liquidityguard.trade";
 
     /** One trader, as the trade logic sees them. Bukkit players are wrapped by {@link #side(Player)}. */
@@ -90,6 +90,20 @@ final class Trade implements Listener, CommandExecutor {
         List<Offer> offers(UUID id) { return id.equals(a) ? offerA : offerB; }
     }
 
+    /** The menu layer. Null in tests (chat only). */
+    interface Viewer {
+        /** Both players' menus should open (new trade). */
+        void opened(Session s);
+        /** Offers or confirms changed. Returns true if menus showed it, so chat can stay quiet. */
+        boolean changed(Session s);
+        /** The trade is over (swapped or cancelled): close both menus. */
+        void ended(Session s);
+    }
+
+    private Viewer viewer;
+    void viewer(Viewer v) { this.viewer = v; }
+    Session sessionOf(UUID id) { return sessions.get(id); }
+
     private final Function<UUID, Side> online;
     private final Function<String, Side> byName;
     private final LongSupplier clock;
@@ -112,7 +126,9 @@ final class Trade implements Listener, CommandExecutor {
     void command(Side me, String[] args) {
         String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
-            case "": case "view": view(me); return;
+            case "": case "view": case "open":
+                if (viewer != null && sessions.containsKey(me.id())) { open(me); return; }
+                view(me); return;
             case "help": help(me); return;
             case "accept": accept(me, args.length > 1 ? args[1] : null); return;
             case "deny": deny(me); return;
@@ -174,10 +190,13 @@ final class Trade implements Listener, CommandExecutor {
         Session s = new Session(t.id(), me.id(), now);
         sessions.put(t.id(), s);
         sessions.put(me.id(), s);
-        String how = ChatColor.GRAY + " Hold an item and " + ChatColor.YELLOW + "/trade add [amount]" + ChatColor.GRAY
+        String how = viewer != null
+                ? ChatColor.GRAY + " Click items in your inventory to offer them, then Confirm. Closing the menu cancels. You can't hurt each other while trading."
+                : ChatColor.GRAY + " Hold an item and " + ChatColor.YELLOW + "/trade add [amount]" + ChatColor.GRAY
                 + ", then " + ChatColor.YELLOW + "/trade confirm" + ChatColor.GRAY + ". You can't hurt each other while trading.";
         me.msg(ChatColor.GREEN + "Trading with " + t.name() + "." + how);
         t.msg(ChatColor.GREEN + "Trading with " + me.name() + "." + how);
+        if (viewer != null) viewer.opened(s);
     }
 
     private void deny(Side me) {
@@ -193,20 +212,31 @@ final class Trade implements Listener, CommandExecutor {
     private void add(Side me, String amountArg) {
         Session s = sessions.get(me.id());
         if (s == null) { me.msg(red("You're not in a trade. /trade <player> to start one.")); return; }
-        int slot = me.heldSlot();
+        int amount = 0;
+        if (amountArg != null) {
+            try { amount = Integer.parseInt(amountArg); } catch (NumberFormatException e) { me.msg(red("Amount must be a number.")); return; }
+            if (amount <= 0) { me.msg(red("Amount must be at least 1.")); return; }
+        }
+        offerSlot(me, me.heldSlot(), amount);
+    }
+
+    /**
+     * Offers items from one of the 36 storage slots. amount 0 = all of that stack not yet offered.
+     * Used by /trade add (held slot) and by clicks in the menu.
+     */
+    void offerSlot(Side me, int slot, int amount) {
+        Session s = sessions.get(me.id());
+        if (s == null) { me.msg(red("You're not in a trade. /trade <player> to start one.")); return; }
         ItemStack[] inv = me.storage();
         ItemStack held = slot >= 0 && slot < inv.length ? inv[slot] : null;
-        if (empty(held)) { me.msg(red("Hold the item you want to offer in your hand.")); return; }
+        if (empty(held)) { me.msg(red(slot == me.heldSlot() ? "Hold the item you want to offer in your hand." : "That slot is empty.")); return; }
         int already = 0;
         for (Offer o : s.offers(me.id())) if (o.slot == slot) already += o.item.getAmount();
         int free = held.getAmount() - already;
-        int amount = free;
-        if (amountArg != null) {
-            try { amount = Integer.parseInt(amountArg); } catch (NumberFormatException e) { me.msg(red("Amount must be a number.")); return; }
-        }
+        if (amount == 0) amount = free;
         if (free <= 0) { me.msg(red("You've already offered all of that stack.")); return; }
         if (amount <= 0) { me.msg(red("Amount must be at least 1.")); return; }
-        if (amount > free) { me.msg(red("You only have " + free + " more of that in your hand.")); return; }
+        if (amount > free) { me.msg(red("You only have " + free + " more of that in that slot.")); return; }
         List<Offer> list = s.offers(me.id());
         Offer merged = null;
         for (Offer o : list) if (o.slot == slot) merged = o;
@@ -221,6 +251,25 @@ final class Trade implements Listener, CommandExecutor {
         }
         changed(s);
         showBoth(s);
+    }
+
+    /** Takes an offer (by its position in the list) back, fully (amount 0) or partly. */
+    void takeBack(Side me, int index, int amount) {
+        Session s = sessions.get(me.id());
+        if (s == null) { me.msg(red("You're not in a trade.")); return; }
+        List<Offer> list = s.offers(me.id());
+        if (index < 0 || index >= list.size()) return;
+        Offer o = list.get(index);
+        if (amount <= 0 || amount >= o.item.getAmount()) list.remove(index);
+        else o.item.setAmount(o.item.getAmount() - amount);
+        changed(s);
+        showBoth(s);
+    }
+
+    /** Opens (or re-opens) the menu for an ongoing trade. */
+    void open(Side me) {
+        Session s = sessions.get(me.id());
+        if (s != null && viewer != null) viewer.opened(s);
     }
 
     private void clear(Side me) {
@@ -262,7 +311,9 @@ final class Trade implements Listener, CommandExecutor {
         Side other = online.apply(s.other(me.id()));
         if (!(s.confirmA && s.confirmB)) {
             me.msg(ChatColor.GREEN + "Confirmed. Waiting for " + other.name() + ".");
-            other.msg(ChatColor.GOLD + me.name() + ChatColor.GREEN + " confirmed. " + ChatColor.YELLOW + "/trade confirm" + ChatColor.GRAY + " to finish.");
+            other.msg(ChatColor.GOLD + me.name() + ChatColor.GREEN + " confirmed. " + (viewer != null ? ChatColor.GRAY + "Check the offer, then click Confirm to finish."
+                    : ChatColor.YELLOW + "/trade confirm" + ChatColor.GRAY + " to finish."));
+            if (viewer != null) viewer.changed(s);
             return;
         }
         swap(s, a, b);
@@ -282,14 +333,16 @@ final class Trade implements Listener, CommandExecutor {
         if (!fitA || !fitB) {
             s.confirmA = s.confirmB = false;
             String who = !fitA ? a.name() : b.name();
-            a.msg(red(who + " doesn't have enough free space. Make room, then both /trade confirm again."));
-            b.msg(red(who + " doesn't have enough free space. Make room, then both /trade confirm again."));
+            a.msg(red(who + " doesn't have enough free space. Make room, then both confirm again."));
+            b.msg(red(who + " doesn't have enough free space. Make room, then both confirm again."));
+            if (viewer != null) viewer.changed(s);
             return;
         }
-        a.setStorage(newA);
-        b.setStorage(newB);
         sessions.remove(s.a);
         sessions.remove(s.b);
+        if (viewer != null) viewer.ended(s);   // menus closed first; they only ever held copies
+        a.setStorage(newA);
+        b.setStorage(newB);
         a.msg(ChatColor.GREEN + "Trade done with " + b.name() + ".");
         b.msg(ChatColor.GREEN + "Trade done with " + a.name() + ".");
         record(a.name() + " gave " + describe(toB) + " | " + b.name() + " gave " + describe(toA));
@@ -402,6 +455,7 @@ final class Trade implements Listener, CommandExecutor {
     private void end(Session s, String why) {
         sessions.remove(s.a);
         sessions.remove(s.b);
+        if (viewer != null) viewer.ended(s);
         for (UUID id : new UUID[]{s.a, s.b}) {
             Side p = online.apply(id);
             if (p != null) p.msg(red(why) + ChatColor.GRAY + " Nothing was swapped.");
@@ -416,6 +470,7 @@ final class Trade implements Listener, CommandExecutor {
     }
 
     private void showBoth(Session s) {
+        if (viewer != null && viewer.changed(s)) return;
         for (UUID id : new UUID[]{s.a, s.b}) {
             Side p = online.apply(id);
             if (p != null) show(s, p);

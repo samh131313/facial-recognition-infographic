@@ -85,7 +85,14 @@ ViaVersion (the website's 1.12 and 1.9.4 tabs) can't see blocks below y=0 or abo
 - Needs ViaVersion to tell the version (soft dependency); without it everyone counts as modern.
   `legacy-depth.enabled` (default true).
 
-**/trade (1.8.8).** A two-player swap with no menu, so there's nothing to click-dupe:
+**/trade menu (1.8.9).** `/trade accept` opens a chest menu for both players. Click items in your own
+inventory to offer them (left = whole stack, right = one more); click your offer on the left to take it back;
+click Confirm. The menu only shows copies marked "Trade preview": every click and drag in it is cancelled (LOWEST
+and HIGHEST), clicks run next tick through the same checked swap as the chat commands, the menus close before
+inventories are rewritten, closing the menu cancels the trade, and any marked copy found in a real inventory is
+deleted on close/join. Up to 20 offers per side. The chat commands below still work.
+
+**/trade (1.8.8).** The underlying swap:
 - `/trade <player>` (within 10 blocks), they `/trade accept` (or `deny`; requests last 60s). Asking back accepts.
 - Each holds an item and `/trade add [amount]`. The item stays in their own inventory. `/trade remove` clears your offer.
 - Both `/trade confirm`. Any change resets both confirms, and confirming is refused for 3s after a change.
@@ -101,8 +108,8 @@ Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) t
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 262 checks (1.8.8), including a 3,000-trade random dupe test.
-/trade was also tested in game on the private test server with two bot players (12/12). New versions are also booted on the private
+Bukkit/AuthMe event classes): 279 checks (1.8.9), including a 3,000-trade random dupe test and the menu paths.
+/trade was also tested in game on the private test server with two bot players (1.8.8 chat: 12/12; 1.8.9 menu incl. grab/shift/number-key/drop/double-click attempts: 12/12). New versions are also booted on the private
 test server before going live.
 
 ## Install / remove

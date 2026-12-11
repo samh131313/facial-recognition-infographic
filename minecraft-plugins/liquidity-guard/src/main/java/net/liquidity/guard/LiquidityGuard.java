@@ -19,7 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - {@link SpawnZone}: in the spawn obby, hunger is frozen and everyone can sprint.
  * - {@link RelogState}: fire, air, falling and potion effects survive a relog through AuthMe's login screen.
  * - {@link AdvancementGuard}: no advancement chat announcements before AuthMe login (Paper 1.16.5+).
- * - {@link Trade}: /trade, a menu-free two-player swap that checks both inventories and swaps in one tick.
+ * - {@link Trade} + {@link TradeMenu}: /trade, a two-player swap menu (copies only) that checks both inventories and swaps in one tick.
  * - {@link WorldBackup}: nightly zip of the worlds and plugin data while the server runs; /lgbackup.
  */
 public final class LiquidityGuard extends JavaPlugin {
@@ -68,6 +68,9 @@ public final class LiquidityGuard extends JavaPlugin {
         Trade trade = Trade.create(this, combat, p -> AuthMeApi.getInstance().isAuthenticated(p));
         getCommand("trade").setExecutor(trade);
         Bukkit.getPluginManager().registerEvents(trade, this);
+        TradeMenu tradeMenu = new TradeMenu(this, trade);
+        trade.viewer(tradeMenu);
+        Bukkit.getPluginManager().registerEvents(tradeMenu, this);
         Bukkit.getPluginManager().registerEvents(new RandomTeleport(this, getConfig().getConfigurationSection("random-teleport"), new java.util.Random()), this);
         spawnZone = new SpawnZone(this, getConfig().getConfigurationSection("spawn-zone"));
         Bukkit.getPluginManager().registerEvents(spawnZone, this);
@@ -79,7 +82,7 @@ public final class LiquidityGuard extends JavaPlugin {
             getCommand("lgbackup").setExecutor(backup);
         }
         backup.start();
-        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard, /ping, /trade and nightly backups enabled.");
+        getLogger().info("Login inventory guard, combat tag, relog state, spawn zone, safe /tpr, changelog, dragon guard, /ping, /trade (menu) and nightly backups enabled.");
     }
 
     @Override
