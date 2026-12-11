@@ -85,6 +85,8 @@ ViaVersion (the website's 1.12 and 1.9.4 tabs) can't see blocks below y=0 or abo
 - Needs ViaVersion to tell the version (soft dependency); without it everyone counts as modern.
   `legacy-depth.enabled` (default true).
 
+**/link (1.8.9).** On your main account (logged in) `/link` gives a 10-minute one-use code; on another client's name `/link CODE` links it, and the proxy plugin (`../liquidity-link-velocity`) then logs that name in as the main account (offline UUID), so AuthMe still asks for the main password. `/unlink` removes your links. Needs `/link` in AuthMe allowCommands. Names starting with `.` are only allowed for Floodgate (Bedrock) UUIDs.
+
 **/ec (1.8.9).** Opens your own ender chest, only inside the spawn obby box (spawn-zone min/max, bottom to top); it closes when you step out. Vanilla spawn protection is unchanged.
 
 **/trade menu (1.8.9).** `/trade accept` opens a chest menu for both players. Click items in your own
@@ -110,7 +112,7 @@ Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) t
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 283 checks (1.8.9), including a 3,000-trade random dupe test and the menu paths.
+Bukkit/AuthMe event classes): 298 checks (1.8.9), including a 3,000-trade random dupe test and the menu paths.
 /trade was also tested in game on the private test server with two bot players (1.8.8 chat: 12/12; 1.8.9 menu incl. grab/shift/number-key/drop/double-click attempts: 12/12). New versions are also booted on the private
 test server before going live.
 

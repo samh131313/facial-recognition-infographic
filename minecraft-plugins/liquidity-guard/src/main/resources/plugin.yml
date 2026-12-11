@@ -23,6 +23,12 @@ commands:
     description: "Safe two-player trade menu. /trade <player>, then /trade accept. Chat fallback - add [amount], remove, confirm, cancel."
     usage: /trade <player|accept|deny|add [amount]|remove|confirm|cancel>
     permission: liquidityguard.trade
+  link:
+    description: "Link another client's name to your main account. /link for a code, /link <code> on the other account."
+    usage: /link [code]
+  unlink:
+    description: Remove the accounts linked to you.
+    usage: /unlink
   ec:
     description: Opens your own ender chest, only inside the spawn obby.
     usage: /ec

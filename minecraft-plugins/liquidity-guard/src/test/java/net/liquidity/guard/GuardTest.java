@@ -374,6 +374,36 @@ public final class GuardTest {
 
     }
 
+    static void linkTests() {
+        System.out.println("Account links");
+        check("'.' names refused for Java/web players", BedrockNames.refused(".Gamer", java.util.UUID.nameUUIDFromBytes("OfflinePlayer:.Gamer".getBytes())));
+        check("'.' names allowed for Floodgate (Bedrock) players", !BedrockNames.refused(".Gamer", new java.util.UUID(0L, 12345L)));
+        check("normal names unaffected", !BedrockNames.refused("Salami", java.util.UUID.nameUUIDFromBytes("OfflinePlayer:Salami".getBytes())));
+            LinkBook b = new LinkBook(); java.util.Random r = new java.util.Random(1); long now = 1000;
+            String c = b.newCode("Salami", now, r);
+            check("link code is 6 chars", c.length() == 6);
+            check("wrong code refused", !b.redeem("DiamondMiner3k", "ZZZZZZ", false, now).ok);
+            check("code can't be used on the same account", !b.redeem("salami", c, false, now).ok);
+            check("registered alias refused", !b.redeem("Bob", c, true, now).ok);
+            check("expired code refused", !b.redeem("DiamondMiner3k", c, false, now + LinkBook.CODE_MS + 1).ok);
+            c = b.newCode("Salami", now, r);
+            LinkBook.Result ok = b.redeem("DiamondMiner3k", c.toLowerCase(), false, now);
+            check("valid code links (case-insensitive) and kicks to rejoin", ok.ok && ok.kick && "Salami".equals(b.target("diamondminer3k")));
+            check("code is one-use", !b.redeem("OtherAlt", c, false, now).ok);
+            String c2 = b.newCode("Bob", now, r);
+            check("a target can't become an alias (no chains)", !b.redeem("Salami", c2, false, now).ok);
+            for (int i = 0; i < 4; i++) b.redeem("Guesser", "AAAAAA", false, now);
+            check("5 wrong codes kicks", b.redeem("Guesser", "AAAAAA", false, now).kick);
+            check("names with dots (Bedrock) can't link yet", !b.redeem(".Gamer", b.newCode("Bob", now, r), false, now).ok);
+            try {
+                java.io.File f = java.io.File.createTempFile("links", ".properties");
+                b.save(f); LinkBook b2 = new LinkBook(); b2.load(f);
+                check("links save and load", "Salami".equals(b2.target("DIAMONDMINER3K")));
+                check("unlink removes all aliases of target", b2.unlink("salami").size() == 1 && b2.target("diamondminer3k") == null);
+                f.delete();
+            } catch (java.io.IOException e) { check("links file io: " + e, false); }
+            }
+
     static void obbyPvpTests(YamlConfiguration cfg) {
         System.out.println("Obby: knockback-only PvP without armor wear");
         SpawnZone zone = new SpawnZone(null, cfg.getConfigurationSection("spawn-zone"));
@@ -955,6 +985,7 @@ public final class GuardTest {
         LegacyDepthTest.run();
         TradeTest.run();
         TradeTest.menu();
+        linkTests();
         System.out.println("Obby ender chest");
         check("/ec: works inside the obby when logged in", ObbyEnderChest.refusal(true, false, false, true) == null);
         check("/ec: refused outside the obby", ObbyEnderChest.refusal(true, false, false, false).contains("inside the spawn obby"));

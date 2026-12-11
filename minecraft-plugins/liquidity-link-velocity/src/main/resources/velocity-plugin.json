@@ -1,0 +1,1 @@
+{"id":"liquidity-link","name":"LiquidityLink","version":"1.0.0","description":"Linked accounts join as their main account (reads LiquidityGuard's links file).","authors":["Liquidity"],"dependencies":[],"main":"net.liquidity.link.LiquidityLink"}
