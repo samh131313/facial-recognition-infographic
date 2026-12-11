@@ -1,6 +1,8 @@
-# LiquidityGuard (Paper 1.12.2 plugin)
+# LiquidityGuard (Paper plugin, runs on Paper 26.3)
 
 Protections for the Liquidity SMP. Needs AuthMe.
+The code also compiles against the old 1.12.2 API (`build.sh`, used for the tests); the live 26.3 jar is
+built against the Paper 26.3 libraries.
 
 **Login inventory guard.** Until a player logs in with AuthMe, their inventory (including armor and
 offhand) is empty, so someone joining under their name can't see it.
@@ -73,17 +75,29 @@ The preference is saved by UUID in `coords.yml` immediately on toggle and surviv
 The previous preferences file is retained as `coords.yml.bak`; a failed save leaves the toggle unchanged.
 Permission `liquidityguard.coords` defaults to true. `/getpos` is provided separately by EssentialsX.
 
+**Old-version guard (`legacy-depth`, Paper 26.3).** Players joining with a pre-1.17 client through
+ViaVersion (the website's 1.12 and 1.9.4 tabs) can't see blocks below y=0 or above y=255. Overworld only:
+- Breaking a block at y<=0 is cancelled, with a message to use the 26.3 tab.
+- Placing a block or emptying a bucket at y>=256 is cancelled the same way.
+- If they still end up below y=0 (caves cross it), they're moved back to their last safe spot
+  (on the ground, y>=1), or on top of the highest block there. Fall damage is reset. Only after AuthMe login.
+- Once per server run, after login, they get a short tip about what their version can't show.
+- Needs ViaVersion to tell the version (soft dependency); without it everyone counts as modern.
+  `legacy-depth.enabled` (default true).
+
 Upgrading doesn't rewrite an existing `config.yml`. Delete it (after a backup) to get the new defaults.
 
 ## Build and test
 
 `./build.sh` downloads the API jars into `lib/`, compiles `LiquidityGuard.jar` (Java 8), runs
 `GuardTest` and prints the jar's sha256. The tests are plain JVM (fake players over the real
-Bukkit/AuthMe event classes): 113 checks. They haven't been run on a live server.
+Bukkit/AuthMe event classes): 216 checks (1.8.7). New versions are also booted on the private
+test server before going live.
 
 ## Install / remove
 
-- **Install:** copy `LiquidityGuard.jar` into `plugins/` and restart.
+- **Install:** copy `LiquidityGuard.jar` into `plugins/` and restart. On the live 26.3 server the jar is
+  named `LiquidityGuard-26.3-test.jar`; replace that file. Never restart without the owner's OK.
 - **Settings:** in `plugins/LiquidityGuard/config.yml`, then restart.
 - **Remove:** stop the server, delete the jar, start it. Check `held/` is empty first. Any file there is
   an inventory waiting to be given back; that happens automatically when the player logs in.
