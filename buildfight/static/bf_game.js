@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const C = window.BFCore, A = window.BFArt;
-const {VERSION, CELL, GRID, ARENA, MAX_LEVEL, EYE, WEAPONS, BUILD_HP, PROPS,
+const {VERSION, CELL, GRID, ARENA, MAX_LEVEL, EYE, WEAPONS, BUILD_HP, BUILD_START, BUILD_TIME, PROPS,
   pieceKey, pieceBoxes, surfaceHeight, rayBox, rayPiece, rayPlayer, pelletDirs} = C;
 const BOT = 9;
 
@@ -58,6 +58,11 @@ const dmgMats = {};
 function ownerIdx(o) { return o === G.mySlot ? 0 : o === BOT ? 2 : 1; }
 function pieceMat(p) {
   const n = ownerIdx(p.owner), base = A.woodMats[n], frac = p.hp / BUILD_HP[p.k];
+  if (p.growEnd && p.growEnd > performance.now() / 1000) {
+    const key = n + 'g' + Math.min(3, Math.floor(frac * 4));
+    if (!dmgMats[key]) { const m = base.clone(); m.transparent = true; m.opacity = 0.45 + 0.13 * Math.min(3, Math.floor(frac * 4)); m.depthWrite = false; dmgMats[key] = m; }
+    return dmgMats[key];
+  }
   if (frac > 0.66) return base;
   const key = n + (frac > 0.33 ? 'm' : 'l');
   if (!dmgMats[key]) { const m = base.clone(); m.color.multiplyScalar(frac > 0.33 ? 0.8 : 0.6); dmgMats[key] = m; }
@@ -73,9 +78,9 @@ function redraw(p, animateIn) {
   if (animateIn) { const c = pieceCenter(p); m.scale.setScalar(0.88); m.position.set(c[0] * 0.12, c[1] * 0.12, c[2] * 0.12); growing.push({m, t: 0, c}); }
 }
 function setPiece(arr, fresh) {
-  const [key, k, i, l, j, o, v, hp, owner] = arr;
+  const [key, k, i, l, j, o, v, hp, owner, grow] = arr;
   const old = G.builds.get(key);
-  const p = {key, k, i, l, j, o, v, hp, owner, pending: false};
+  const p = {key, k, i, l, j, o, v, hp, owner, pending: false, growEnd: grow ? performance.now() / 1000 + grow : 0};
   G.builds.set(key, p);
   if (old && old.k === k && old.v === v && old.o === o && old.owner === owner && meshes.has(key)) { damagePiece(p, hp); return; }
   redraw(p, fresh);
@@ -291,11 +296,25 @@ function stepPhysics(dt) {
       const sy = p.l * CELL + surfaceHeight(p, lx, lz);
       if ((G.pos[1] <= sy + 0.08 && G.pos[1] >= sy - 0.9 && G.vel[1] <= 0.5) || (prevY >= sy - 0.08 && G.pos[1] < sy)) {
         G.pos[1] = sy; if (G.vel[1] < 0) G.vel[1] = 0; G.onGround = true; if (p.k === 'r') G.support = p;
-      }
+      } else if (G.pos[1] < sy - 0.9 && G.pos[1] + H > sy - C.SHELL - 0.05 && G.pos[1] + H > p.l * CELL) blockUnder(p, lx, lz);
     }
     const lim = ARENA - 0.4;
     G.pos[0] = Math.max(-lim, Math.min(lim, G.pos[0])); G.pos[2] = Math.max(-lim, Math.min(lim, G.pos[2]));
   }
+}
+// Ramps and cones are solid: walking into one from the side or underneath (where there's no headroom)
+// pushes you out the shortest way, instead of letting you clip through the slope.
+function blockUnder(p, lx, lz) {
+  const need = G.pos[1] + H + C.SHELL - p.l * CELL;            // surface height needed above the head
+  const opts = [[lx + R, 0, -1], [CELL - lx + R, 0, 1], [lz + R, 2, -1], [CELL - lz + R, 2, 1]];
+  if (p.k === 'r' && need < CELL) {
+    const tNeed = need / CELL, u = p.o === 0 ? lz : p.o === 1 ? lx : p.o === 2 ? CELL - lz : CELL - lx;
+    const d = tNeed * CELL - u;                                  // move uphill until there's headroom
+    if (d > 0) opts.push([d, p.o === 0 || p.o === 2 ? 2 : 0, p.o === 0 || p.o === 1 ? 1 : -1]);
+  }
+  opts.sort((a, c) => a[0] - c[0]);
+  const [d, axis, sign] = opts[0];
+  G.pos[axis] += d * sign; G.vel[axis] = 0;
 }
 function resolve(b) {
   const x0 = G.pos[0] - R, x1 = G.pos[0] + R, y0 = G.pos[1], y1 = G.pos[1] + H, z0 = G.pos[2] - R, z1 = G.pos[2] + R;
@@ -324,16 +343,16 @@ function worldRay(o, d, max, opts) {
   return {t: best, kind, ref};
 }
 const camPos = new THREE.Vector3(), pivotS = [G.pos[0], 1.6, G.pos[2]];
-let camDist = 3;
+let camDist = 3.7;
 function updateCamera(dt) {
   const {f, r} = camVectors();
-  const target = [G.pos[0], G.pos[1] + 1.55, G.pos[2]];
+  const target = [G.pos[0], G.pos[1] + 1.6, G.pos[2]];
   const k = 1 - Math.exp(-dt * 22);
   for (let a = 0; a < 3; a++) pivotS[a] += (target[a] - pivotS[a]) * k;
   if (Math.hypot(target[0] - pivotS[0], target[1] - pivotS[1], target[2] - pivotS[2]) > 3) pivotS.splice(0, 3, ...target);
-  const wantDist = G.zoom ? 1.7 : 3.0, side = G.zoom ? 0.62 : 0.78;
+  const wantDist = G.zoom ? 2.0 : 3.7, side = G.zoom ? 0.7 : 1.0;
   camDist += (wantDist - camDist) * Math.min(1, dt * 14);
-  const sh = [pivotS[0] + r[0] * side, pivotS[1] + 0.12, pivotS[2] + r[2] * side];
+  const sh = [pivotS[0] + r[0] * side, pivotS[1] + 0.3, pivotS[2] + r[2] * side];
   let want = [sh[0] - f[0] * camDist, sh[1] - f[1] * camDist, sh[2] - f[2] * camDist];
   // keep the camera out of builds: probe from the head to the shoulder point, then on to the camera point
   const probe = (from, to) => {
@@ -366,27 +385,52 @@ const badFill = new THREE.MeshBasicMaterial({color: 0xff4d5e, transparent: true,
 const badEdge = new THREE.LineBasicMaterial({color: 0xffb0b8});
 let ghost = null, ghostSig = '', gridLines = null, gridSig = '', lastGhost = null;
 function wallAt(i, j, dir) { return dir === 0 ? {i, j: j + 1, o: 0} : dir === 2 ? {i, j, o: 0} : dir === 1 ? {i: i + 1, j, o: 1} : {i, j, o: 1}; }
+// Where the crosshair points, limited to build reach: walk the camera ray until it hits something or
+// leaves the 3x3 cells around the player. Pieces then snap to the grid cell / level of that point.
+function aimBuildPoint() {
+  const {f} = camVectors(), o = [camPos.x, camPos.y, camPos.z];
+  const hit = worldRay(o, f, 9);
+  const reach = CELL * 1.45;
+  let pt = null;
+  for (let s = 0.4; s <= hit.t; s += 0.2) {
+    const x = o[0] + f[0] * s, y = o[1] + f[1] * s, z = o[2] + f[2] * s;
+    if (Math.hypot(x - G.pos[0], z - G.pos[2]) > reach) break;
+    pt = [x, y, z];
+  }
+  if (!pt) pt = [G.pos[0] + Math.sin(G.yaw) * 2, G.pos[1] + 1, G.pos[2] + Math.cos(G.yaw) * 2];
+  return pt;
+}
 function buildTarget(k) {
   const ci = Math.floor(G.pos[0] / CELL), cj = Math.floor(G.pos[2] / CELL);
-  let L = Math.max(0, Math.min(MAX_LEVEL, Math.floor((G.pos[1] + 0.6) / CELL)));
+  const Lp = Math.max(0, Math.min(MAX_LEVEL, Math.floor((G.pos[1] + 0.6) / CELL)));
   const fx = Math.sin(G.yaw), fz = Math.cos(G.yaw);
   const dir = ((Math.round(Math.atan2(fx, fz) / (Math.PI / 2)) % 4) + 4) % 4;
   const step = [[0, 1], [1, 0], [0, -1], [-1, 0]][dir];
-  let ai = Math.floor((G.pos[0] + fx * 2.6) / CELL), aj = Math.floor((G.pos[2] + fz * 2.6) / CELL);
+  const pt = aimBuildPoint();
+  const clampC = (v, c) => Math.max(c - 1, Math.min(c + 1, v));
+  const ai = clampC(Math.floor(pt[0] / CELL), ci), aj = clampC(Math.floor(pt[2] / CELL), cj);
   const sup = G.support, rush = sup && sup.k === 'r' && sup.o === dir;
-  if (rush && k !== 'w') { ai = sup.i + step[0]; aj = sup.j + step[1]; L = Math.min(MAX_LEVEL, sup.l + 1); }
-  const up = G.pitch > 0.45, down = G.pitch < -0.75;
   let p;
   if (k === 'w') {
+    // walls go on the edge of your own cell that you face; aiming high puts them one level up
     if (rush) { p = wallAt(sup.i, sup.j, dir); p.l = Math.min(MAX_LEVEL, sup.l + 1); }
-    else { p = wallAt(ci, cj, dir); p.l = Math.min(MAX_LEVEL, L + (G.pitch > 0.7 ? 1 : 0)); }
+    else { p = wallAt(ci, cj, dir); p.l = Math.min(MAX_LEVEL, G.pitch > 0.55 ? Lp + 1 : Lp); }
   } else if (k === 'f') {
-    p = down && !rush ? {i: ci, j: cj, l: L} : up && !rush ? {i: ci, j: cj, l: Math.min(MAX_LEVEL, L + 1)} : {i: ai, j: aj, l: L};
+    if (rush) p = {i: sup.i + step[0], j: sup.j + step[1], l: Math.min(MAX_LEVEL, sup.l + 1)};
+    else if (G.pitch > 0.45) p = G.pitch > 0.9 ? {i: ci, j: cj, l: Math.min(MAX_LEVEL, Lp + 1)} : {i: ai, j: aj, l: Math.min(MAX_LEVEL, Lp + 1)};  // looking up: floor above
+    else p = {i: ai, j: aj, l: Lp};                                                   // ahead or under you
     p.o = 0;
   } else if (k === 'r') {
-    p = down && !rush ? {i: ci, j: cj, l: L, o: dir} : {i: ai, j: aj, l: L, o: dir};
+    if (rush) p = {i: sup.i + step[0], j: sup.j + step[1], l: Math.min(MAX_LEVEL, sup.l + 1), o: dir};
+    else {
+      // in front of you by default; looking down at your own cell puts it right where you stand
+      const here = G.pitch < -0.75 || (ai === ci && aj === cj);
+      p = here ? {i: ci, j: cj, l: Lp, o: dir} : {i: ai, j: aj, l: Lp, o: dir};
+    }
   } else {
-    p = up && !rush ? {i: ci, j: cj, l: Math.min(MAX_LEVEL, L + 1)} : {i: ai, j: aj, l: L}; p.o = 0;
+    p = rush ? {i: sup.i + step[0], j: sup.j + step[1], l: Math.min(MAX_LEVEL, sup.l + 1)}
+      : G.pitch > 0.45 ? {i: ai, j: aj, l: Math.min(MAX_LEVEL, Lp + 1)} : {i: ai, j: aj, l: Lp};
+    p.o = 0;
   }
   p.k = k; p.v = 0;
   const inside = k === 'w' ? (p.o === 0 ? p.i >= -GRID && p.i < GRID && p.j >= -GRID && p.j <= GRID : p.j >= -GRID && p.j < GRID && p.i >= -GRID && p.i <= GRID)
@@ -432,7 +476,8 @@ function placeBuild(t) {
   const now = performance.now() / 1000;
   if (now - lastPlace < 0.075) return false;
   lastPlace = now;
-  const piece = {key: t.key, k: t.k, i: t.i, l: t.l, j: t.j, o: t.o, v: 0, hp: BUILD_HP[t.k], owner: G.mySlot, pending: G.mode === 'online'};
+  const piece = {key: t.key, k: t.k, i: t.i, l: t.l, j: t.j, o: t.o, v: 0, hp: Math.round(BUILD_HP[t.k] * BUILD_START), owner: G.mySlot,
+    pending: G.mode === 'online', growEnd: now + BUILD_TIME};
   G.builds.set(t.key, piece); redraw(piece, true); ghostSig = '';
   me.swing = 1; Audio.play('build', 0.7);
   if (G.mode === 'online') net.send({t: 'b', k: t.k, i: t.i, l: t.l, j: t.j, o: t.o, key: t.key});
@@ -737,7 +782,7 @@ function updateBot(dt) {
     const dd = ((Math.round(Math.atan2(to[0], to[1]) / (Math.PI / 2)) % 4) + 4) % 4;
     const w = wallAt(Math.floor(bot.pos[0] / CELL), Math.floor(bot.pos[2] / CELL), dd);
     const key = pieceKey('w', w.i, 0, w.j, w.o);
-    if (!G.builds.has(key) && Math.abs(w.i) <= GRID && Math.abs(w.j) <= GRID) { const p = {key, k: 'w', i: w.i, l: 0, j: w.j, o: w.o, v: 0, hp: BUILD_HP.w, owner: BOT}; G.builds.set(key, p); redraw(p, true); playAt('build', bot.pos, 0.6); }
+    if (!G.builds.has(key) && Math.abs(w.i) <= GRID && Math.abs(w.j) <= GRID) { const p = {key, k: 'w', i: w.i, l: 0, j: w.j, o: w.o, v: 0, hp: Math.round(BUILD_HP.w * BUILD_START), owner: BOT, growEnd: now / 1000 + BUILD_TIME}; G.builds.set(key, p); redraw(p, true); playAt('build', bot.pos, 0.6); }
   }
 }
 function takeDamage(dmg, by, from) {
@@ -805,7 +850,7 @@ function onNet(m) {
       break;
     case 'bx': { const p = G.builds.get(m.k); if (p && p.pending) removePiece(m.k); break; }
     case 'b-': for (const k of m.k) removePiece(k, true); break;
-    case 'bh': { const p = G.builds.get(m.k); if (p) { damagePiece(p, m.hp); playAt('wood', pieceCenter(p), 0.35); } break; }
+    case 'bh': { const p = G.builds.get(m.k); if (p) { p.growEnd = m.g ? performance.now() / 1000 + m.g : 0; damagePiece(p, m.hp); playAt('wood', pieceCenter(p), 0.35); } break; }
     case 'be': { const p = G.builds.get(m.k); if (p && (p.v !== m.v || p.o !== m.o)) { p.v = m.v; p.o = m.o; redraw(p, false); if (G.edit && G.edit.key === p.key) G.edit.sig = ''; } break; }
     case 'reset': clearBuilds(); exitEdit(); G.ammo = [30, 5]; G.reloadUntil = [0, 0]; G.hp = 100; G.shield = 100; G.alive = true; G.spread = 0.012; break;
     case 'fix': G.pos = m.p.slice(); G.vel = [0, 0, 0]; if (m.hard && typeof m.yw === 'number') { G.yaw = m.yw; G.pitch = 0; } break;
@@ -1033,6 +1078,13 @@ function tick(now, dt) {
   updateHud(now);
   world.update(dt, G.pos);
   for (let n = tracers.length - 1; n >= 0; n--) if (now > tracers[n].until) { scene.remove(tracers[n].l); tracers[n].l.geometry.dispose(); tracers[n].l.material.dispose(); tracers.splice(n, 1); }
+  for (const p of G.builds.values()) {
+    if (!p.growEnd) continue;
+    const full = BUILD_HP[p.k], before = pieceMat(p);
+    if (t >= p.growEnd) { p.growEnd = 0; p.hp = Math.min(full, Math.max(p.hp, Math.round(p.hp))); }
+    else p.hp = Math.min(full, p.hp + full * (1 - BUILD_START) / BUILD_TIME * dt);
+    if (pieceMat(p) !== before) damagePiece(p, p.hp);
+  }
   for (let n = growing.length - 1; n >= 0; n--) {
     const g = growing[n]; g.t += dt; const k = Math.min(1, g.t / 0.12), s = 0.88 + 0.12 * k;
     g.m.scale.setScalar(s); g.m.position.set(g.c[0] * (1 - s), g.c[1] * (1 - s), g.c[2] * (1 - s)); if (k >= 1) growing.splice(n, 1);

@@ -19,7 +19,7 @@ import secrets
 import time
 from collections import deque
 
-VERSION = 2
+VERSION = 3
 CELL = 4.0                 # build grid size (metres)
 GRID = 12                  # arena spans cells -GRID..GRID-1 -> x,z in [-48, 48]
 ARENA = CELL * GRID
@@ -39,6 +39,7 @@ WEAPONS = {
             pellets=[(0, 0), (3, 0), (-3, 0), (0, 3), (0, -3), (2.2, 2.2), (-2.2, 2.2), (2.2, -2.2), (-2.2, -2.2)]),
 }
 BUILD_HP = {'w': 150, 'f': 140, 'r': 140, 'c': 140}
+BUILD_START, BUILD_TIME = 0.1, 3.0  # pieces start at 10% and fill up over 3 s (same as bf_core.js)
 # Edits: wall = 9-bit mask of removed tiles (3x3 grid, bit = row*3+col, row 0 at the bottom),
 # floor = 4-bit mask (2x2, bit = row*2+col), ramp = direction 0..3, cone = 0 pyramid / 1 ridge-z / 2 ridge-x.
 EDIT_MAX = {'w': 510, 'f': 14, 'r': 3, 'c': 2}
@@ -403,7 +404,20 @@ def send_state(conn, room, player):
 
 
 def _piece_out(p):
-    return [p['key'], p['k'], p['i'], p['l'], p['j'], p['o'], p['v'], p['hp'], p['owner']]
+    return [p['key'], p['k'], p['i'], p['l'], p['j'], p['o'], p['v'], piece_hp(p), p['owner'], grow_left(p)]
+
+
+def grow_left(p):
+    """Seconds until the piece stops growing (0 when fully built)."""
+    return round(max(0.0, p.get('born', 0.0) + BUILD_TIME - _now()), 2)
+
+
+def piece_hp(p, now=None):
+    """Current health: grows from BUILD_START to full over BUILD_TIME, minus damage taken."""
+    full = BUILD_HP[p['k']]
+    age = (now if now is not None else _now()) - p.get('born', 0.0)
+    grown = full * min(1.0, BUILD_START + (1 - BUILD_START) * max(0.0, age) / BUILD_TIME)
+    return max(0, int(round(grown - p.get('dmg', 0))))
 
 
 def handle_hello(conn, msg):
@@ -561,12 +575,13 @@ def handle_fire(room, p, msg):
         piece = room.builds.get(key)
         if piece is None:
             continue
-        piece['hp'] -= dmg
-        if piece['hp'] <= 0:
+        piece['dmg'] = piece.get('dmg', 0) + dmg
+        hp = piece_hp(piece)
+        if hp <= 0:
             room.builds.pop(key, None)
             room.broadcast({'t': 'b-', 'k': [key], 'by': p.slot})
         else:
-            room.broadcast({'t': 'bh', 'k': key, 'hp': piece['hp']})
+            room.broadcast({'t': 'bh', 'k': key, 'hp': hp, 'g': grow_left(piece)})
     if dmg_total > 0 and target is not None:
         dmg = int(round(dmg_total))
         absorbed = min(target.shield, dmg)
@@ -611,7 +626,8 @@ def handle_build(room, p, msg):
     p.build_refill = now
     piece = None
     if ok:
-        piece = {'key': key, 'k': k, 'i': i, 'l': l, 'j': j, 'o': o, 'v': 0, 'hp': BUILD_HP[k], 'owner': p.slot}
+        piece = {'key': key, 'k': k, 'i': i, 'l': l, 'j': j, 'o': o, 'v': 0, 'hp': BUILD_HP[k], 'owner': p.slot,
+                 'born': now, 'dmg': 0}
         ok = key not in room.builds and len(room.builds) < MAX_BUILDS and p.build_tokens >= 1 and _reach_ok(p, piece)
     if not ok:
         if key or isinstance(msg.get('key'), str):

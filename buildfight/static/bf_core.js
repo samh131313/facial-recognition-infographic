@@ -1,13 +1,15 @@
 /* Build Fight shared rules: must stay identical to bf_server.py. */
 (function (root) {
 'use strict';
-const VERSION = 2, CELL = 4, GRID = 12, ARENA = CELL * GRID, MAX_LEVEL = 9, EYE = 1.6, HALF = 0.1, SHELL = 0.3;
+const VERSION = 3, CELL = 4, GRID = 12, ARENA = CELL * GRID, MAX_LEVEL = 9, EYE = 1.6, HALF = 0.1, SHELL = 0.3;
 const WEAPONS = [
   {name: 'Rifle', interval: 0.18, mag: 30, reload: 2.0, range: 130, dmg: 24, head: 1.5, struct: 30, pellets: null, auto: true},
   {name: 'Pump', interval: 0.85, mag: 5, reload: 2.6, range: 45, dmg: 11, head: 1.5, struct: 12, auto: false,
    pellets: [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [2.2, 2.2], [-2.2, 2.2], [2.2, -2.2], [-2.2, -2.2]]},
 ];
 const BUILD_HP = {w: 150, f: 140, r: 140, c: 140};
+// New pieces start at BUILD_START of full health and fill up over BUILD_TIME seconds.
+const BUILD_START = 0.1, BUILD_TIME = 3.0;
 const EDIT_MAX = {w: 510, f: 14, r: 3, c: 2};
 const PROPS = [[-7.5, 0, -9, -5, 2.5, -6.5], [5, 0, 6.5, 7.5, 2.5, 9], [-1.5, 0, -1.5, 1.5, 1.6, 1.5],
   [-20, 0, 8, -17, 3, 11], [17, 0, -11, 20, 3, -8]];
@@ -99,6 +101,6 @@ function pelletDirs(d, pattern) {
     return [v[0] / m, v[1] / m, v[2] / m];
   });
 }
-root.BFCore = {VERSION, CELL, GRID, ARENA, MAX_LEVEL, EYE, HALF, SHELL, WEAPONS, BUILD_HP, EDIT_MAX, PROPS,
+root.BFCore = {VERSION, CELL, GRID, ARENA, MAX_LEVEL, EYE, HALF, SHELL, WEAPONS, BUILD_HP, BUILD_START, BUILD_TIME, EDIT_MAX, PROPS,
   pieceKey, maskRects, pieceBoxes, surfaceHeight, rayBox, rayPiece, rayPlayer, pelletDirs};
 })(typeof window !== 'undefined' ? window : globalThis);
