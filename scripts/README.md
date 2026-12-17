@@ -51,12 +51,13 @@ Applied in this order. Later scripts expect the text that earlier ones leave beh
 | 11 | `notify_fix.py` | `.bak-notify` | Push notifications signed for the new site, plus a notification self-check |
 | 12 | `mc_fullbright_fix.py` | `.bak-fullbright` | Fixes "Failed to fetch" on the Fullbright button |
 | 13 | `notify_apps_fix.py` | `.bak-notifyapps` | Notifications and pop-ups while an app is open inside the chat |
-| 14 | `relay_lockdown.py` | `.bak-relaylock` | Only the site's own Minecraft pages may use `/eagler-relay` |
+| 14 | `relay_lockdown.py` | `.bak-relaylock` | Only the site's own Minecraft pages may use `/eagler-relay` (undone by #20) |
 | 15 | `buildfight_install.py` | `.bak-buildfight` | Installs or updates Build Fight. It copies the folder and adds the routes, WebSocket and sidebar link. Its arguments are the `buildfight/` folder and the site folder. See `buildfight/README.md`. |
 | 16 | `chat_polish_v8.py` | `.bak-polish8` | Global AI always shown as "AI" (one colour); private per-viewer nicknames; per-user GIF favorites (files in `/data/mysite/gif_favorites/`); cloak tab uses an embedded Canvas icon |
 | 17 | `mc_changelog_site.py` | `.bak-changelog` | "SMP updates" page (`/smp-updates`) and sidebar app: every changelog from the Minecraft server, newest first (data via `smp_stats_export.py`) |
 | 18 | `mc_tpr_text.py` | `.bak-tprtext` | Updates the `/tpr` line in the SMP command help on both Minecraft pages to 7,500–100,000 blocks (LiquidityGuard 1.7) |
 | 19 | `mc_smp_help_numbers.py` | `.bak-helpnumbers` | SMP command help matches the real settings: 6 homes, 5 s + 30 s teleports, /tpa expires in 2 min, no teleports 10 s after a hit |
+| 20 | `relay_open.py` | `.bak-relayopen` | Undoes #14: `/eagler-relay` accepts every site, downloaded HTML (null origin) and apps (applied 17 Dec 2026) |
 
 ## 2. Server setup (run on the VPS host as root)
 

@@ -9,12 +9,12 @@ lives on the server.
 
 ## How production works
 
-**Server:** one Hetzner VPS. It runs three separate things:
+**Server:** one VPS (moved off the original Hetzner box in Dec 2026; 3 vCPU, ~12 GB RAM). It runs three separate things:
 
 | Part | Where it lives on the server | Built or updated from this repo by |
 |---|---|---|
 | **Website.** Flask app `flask_app.py` (about 900 KB) under uvicorn, behind a site password. Chat, apps, Minecraft pages, Eaglercraft relay (`/eagler-relay`), multiplayer tests, Build Fight. | Docker container `liquidity_web`, managed by **Appliku**. Code and data are on the persistent volume `/data` (`/data/mysite/flask_app.py`, `/data/chat.db`, ...). | **Container:** Appliku builds this repo's `Dockerfile` (with `appliku/`, `app/`, `requirements.txt`). **Website features:** the patch scripts in `scripts/`, run inside the container. |
-| **Minecraft SMP.** Paper 1.12.2 + EaglerXServer, reached in-game at `wss://<site>/mc`. | On the host at `/opt/minecraft/server` (systemd service `minecraft`). Browsers reach it through Appliku's nginx at `/mc`. | `scripts/mc_*.sh` (run on the host as root) |
+| **Minecraft SMP.** Paper 26.3 behind a Velocity proxy, with EaglerXServer (Eaglercraft), Geyser + Floodgate (Bedrock) and ViaVersion/ViaBackwards/ViaRewind, so Java 1.12 to 26.3, Bedrock and Eaglercraft play together. Browsers connect at `wss://<site>/server` (open to any page) or `wss://<site>/mc` (site pages only); Java on port 25565, Bedrock on 19132. Server plugins: AuthMe, EssentialsX, LuckPerms, GrimAC, LiquidityGuard, WorldEdit, WorldGuard, SkinsRestorer, Chunky (spark is built into Paper). | On the host at `/opt/minecraft26/` (systemd services `minecraft26` and `minecraft26-velocity`; JVM flags in the `minecraft26.service.d` drop-in: 6 GB fixed heap + Aikar G1 flags). A separate test copy runs only on demand. | `scripts/mc_*.sh` and `minecraft-plugins/` (run on the host as root; test copy first) |
 | **Helpers.** TURN server for voice and shared worlds, WireGuard VPN, SMP stats timer. | On the host. | `scripts/turn_setup.sh`, `wireguard_setup.sh`, `mc_features_setup.sh` |
 
 Other things to know:
